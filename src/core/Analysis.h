@@ -11,7 +11,9 @@ class Analysis {
     void configure(Options options);
     const Options& configuration() const { return cfg; }
     // Call on the analysis worker. A true return marks one complete display frame.
-    bool push(float left, float right);
+    // queuedAfter counts contiguous samples already available after this one.
+    // Skip superseded previews only, preserving all sample and full-frame timing.
+    bool push(float left, float right, int queuedAfter = 0);
     // Preview samples are additional real observations. They never advance
     // spectral smoothing, history time, LUFS windows or the full-frame clock.
     void setLiveRate(int fps);
@@ -43,7 +45,7 @@ class Analysis {
            totalP = 0;
     float lastStrength = 0, onsetPeak = 0;
     bool armed = true;
-    uint64_t lastOnset = 0;
+    uint64_t lastOnset = 0, lastSignal = 0;
     std::deque<uint64_t> recent;
 };
 } // namespace spectra

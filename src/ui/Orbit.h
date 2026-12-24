@@ -27,8 +27,13 @@ class Renderer {
     void signature(juce::Graphics&, Box);
     bool gpu(juce::Graphics&, juce::Component&, Box, float glow, float silk, bool coarse, float opacity);
     void cpu(juce::Graphics&, Box, float glow, float silk, bool coarse, float opacity);
+    void shade(int resolution, float glow, float silk);
     juce::Image sky, colourImage;
     std::vector<Coordinate> polar;
-    bool shader = false;
+    std::array<juce::Path, 20> batches;
+    Motion projected;
+    Settings settings;
+    float imageGlow = -1, imageSilk = -1;
+    bool shader = false, prepared = false;
 };
 } // namespace spectra::orbit

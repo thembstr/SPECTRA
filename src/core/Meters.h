@@ -25,14 +25,25 @@ class MeterBank {
 
   private:
     static constexpr int taps = 32;
-    std::array<std::array<double, taps>, 3> frac{};
+    // Store the fractional phases side by side for independent accumulators.
+    std::array<std::array<double, 3>, taps> frac{};
+    int tail[2]{};
     std::array<std::array<float, taps * 2>, 2> delay{};
     int delayAt = 0, channelCount = 2, segmentSamples = 4800, segmentAt = 0, segmentIndex = 0;
     uint64_t completed = 0;
     double sr = 48000, meanA = 0, vuW = 0, vuD = 0, release = 0, holdDecay = 0, segmentEnergy = 0;
     Biquad shelf[2], rlb[2];
     std::array<double, 30> energy{};
+    // Retain at least one hour exactly. Older qualifying blocks keep
+    // their count and actual energy sum in hundredth-LU bins.
+    static constexpr size_t exactBlocks = 36000;
+    struct Bin {
+        double sum = 0;
+        uint64_t count = 0;
+    };
+    std::vector<Bin> older;
     std::vector<double> gates;
+    uint64_t qualified = 0;
     double gateSum = 0;
     double ll = 0, rr = 0, lr = 0, vuPosition[2]{}, vuVelocity[2]{};
     double peak[2]{}, hold[2]{}, peakTimer[2]{}, truePeak = 0, maxTP = 0;

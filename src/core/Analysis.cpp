@@ -33,7 +33,7 @@ void Analysis::reset(double rate, int chan) {
     corrA = coefficient(0.25, sr);
     fast = bed = lfFast = lfBed = lfLL = lfRR = lfLR = totalP = 0;
     lastStrength = onsetPeak = 0;
-    lastOnset = 0;
+    lastOnset = lastSignal = 0;
     armed = true;
     recent.clear();
     tempo = 0;
@@ -87,13 +87,15 @@ void Analysis::transport(double bpm, double beat) {
     tempo = (std::isfinite(bpm) && bpm >= 20 && bpm <= 400) ? bpm : 0;
     ppq = std::isfinite(beat) ? beat : -1;
 }
-bool Analysis::push(float l, float r) {
+bool Analysis::push(float l, float r, int queuedAfter) {
     l = clean(l);
     r = f.channels == 1 ? l : clean(r);
     left[write] = l;
     right[write] = r;
     write = (write + 1) % int(left.size());
     ++f.position;
+    if (l != 0 || r != 0)
+        lastSignal = f.position;
     meters.tick(l, r, f);
     const double x = std::max(std::abs(l), std::abs(r));
     fast += (x > fast ? fastA : fastR) * (x - fast);
@@ -132,12 +134,16 @@ bool Analysis::push(float l, float r) {
     if (--until) {
         if (until == previewAt) {
             previewAt = hop - hop * (++nextSlice) / slices;
+            if (queuedAfter >= until - previewAt)
+                return false;
             meters.publish(f, false);
             traces();
             f.bassFast = float(lfFast);
             f.bassBed = float(lfBed);
             f.onset = onsetPeak;
             f.sustain = float(bed);
+            f.lastOnsetSeconds = f.onsets ? float((f.position - lastOnset) / sr) : -1;
+            f.bpm = float(tempo);
             preview = true;
         }
         return false;
@@ -174,40 +180,51 @@ bool Analysis::push(float l, float r) {
 void Analysis::transform() {
     const int n = cfg.fft, size = int(left.size()), start = (write + size - n) % size;
     auto index = [&](int i) { return start + i < size ? start + i : start + i - size; };
-    if (f.channels == 2)
-        fft.stereoPower(
-            [&](int i) {
-                const int k = index(i);
-                return std::complex<float>{left[k], right[k]};
-            },
-            powers);
-    else
-        fft.power([&](int i) { return left[index(i)]; }, powers);
-    prefix[0] = 0;
-    double high = 0;
-    for (int k = 0; k <= n / 2; ++k) {
-        prefix[k + 1] = prefix[k] + powers[k];
-        if (k * sr / n >= 6000)
-            high += powers[k];
+    // Only exact digital silence can bypass the transform. Never gate a
+    // quiet stem. Keep the release and peak-hold clock moving below.
+    const bool silent = !lastSignal || f.position - lastSignal >= uint64_t(n);
+    if (silent) {
+        f.rawSpectrum.fill(floorDb);
+        f.hf = 0;
+    } else {
+        if (f.channels == 2)
+            fft.stereoPower(
+                [&](int i) {
+                    const int k = index(i);
+                    return std::complex<float>{left[k], right[k]};
+                },
+                powers);
+        else
+            fft.power([&](int i) { return left[index(i)]; }, powers);
+        prefix[0] = 0;
+        double high = 0;
+        for (int k = 0; k <= n / 2; ++k) {
+            prefix[k + 1] = prefix[k] + powers[k];
+            if (k * sr / n >= 6000)
+                high += powers[k];
+        }
+        f.hf = prefix.back() > 1e-12 ? float(high / prefix.back()) : 0;
+        for (int i = 0; i < bands; ++i) {
+            int lo = firstBin[i], hi = lastBin[i];
+            double p;
+            if (cfg.smoothOctaves == 0 && hi >= lo)
+                p = *std::max_element(powers.begin() + lo, powers.begin() + hi + 1);
+            else if (hi > lo)
+                p = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1);
+            else {
+                const float b = binPosition[i];
+                const int k = std::min(n / 2, int(b));
+                p = std::lerp(powers[k], powers[std::min(n / 2, k + 1)], b - k);
+            }
+            const float db = amplitudeDb(std::sqrt(std::max(0., p)));
+            f.rawSpectrum[i] = db;
+        }
     }
-    f.hf = prefix.back() > 1e-12 ? float(high / prefix.back()) : 0;
     const float dt = float(hop / sr);
     const float attack = float(1 - std::exp(-dt * 1000 / cfg.attackMs)),
                 release = float(1 - std::exp(-dt * 1000 / cfg.releaseMs));
     for (int i = 0; i < bands; ++i) {
-        int lo = firstBin[i], hi = lastBin[i];
-        double p;
-        if (cfg.smoothOctaves == 0 && hi >= lo)
-            p = *std::max_element(powers.begin() + lo, powers.begin() + hi + 1);
-        else if (hi > lo)
-            p = (prefix[hi + 1] - prefix[lo]) / (hi - lo + 1);
-        else {
-            const float b = binPosition[i];
-            const int k = std::min(n / 2, int(b));
-            p = std::lerp(powers[k], powers[std::min(n / 2, k + 1)], b - k);
-        }
-        const float db = amplitudeDb(std::sqrt(std::max(0., p)));
-        f.rawSpectrum[i] = db;
+        const float db = f.rawSpectrum[i];
         auto& v = f.spectrum[i];
         v += (db > v ? attack : release) * (db - v);
         if (v >= f.spectrumHold[i]) {

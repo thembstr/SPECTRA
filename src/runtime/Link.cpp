@@ -50,7 +50,7 @@ void Link::work() {
     const auto identity = uint64_t(juce::Random::getSystemRandom().nextInt64());
     int active = -1;
     Deadline delay;
-    Message packet;
+    Message packet, fast;
     while (run) {
         const int want = channel.load();
         if (want != active) {
@@ -102,16 +102,20 @@ void Link::work() {
                 store.publish(packet.data);
         } else {
             // Preserve v1 history at the original cadence. Older clients ignore v2 previews.
-            auto send = [&](uint32_t version) {
+            auto send = [&](Message& packet, uint32_t version) {
                 packet.version = version;
                 packet.sender = identity;
                 packet.sequence = ++sequence;
                 error = socket->write("127.0.0.1", 39450 + active, &packet, sizeof(packet)) != sizeof(packet);
             };
-            if (store.read(cursor, packet.data) && packet.data.position)
-                send(1);
-            if (store.readPreview(previewCursor, packet.data) && packet.data.position)
-                send(2);
+            store.waitForLink(cursor, packet.data, previewCursor, fast.data);
+            if (!run || channel.load() != active || (!packet.data.position && !fast.data.position))
+                continue;
+            if (packet.data.position)
+                send(packet, 1);
+            if (fast.data.position)
+                send(fast, 2);
+            // Preserve the send-rate ceiling even during an offline bounce.
             delay.waitFor(1ms);
         }
     }

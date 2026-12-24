@@ -90,12 +90,26 @@ void VisualHistory::update(const std::vector<HistoryLine>& rows, const Workspace
         count = std::min(length, count + 1);
         ++changed;
     };
-    for (auto& row : rows) {
+    // Walk backwards to find the visible suffix. A batch of widely spaced
+    // positions should write at most one ring of rows, including blank gaps.
+    size_t start = rows.size();
+    int remaining = length;
+    while (start && remaining > 0) {
+        --start;
+        --remaining;
+        const auto previous = start ? rows[start - 1].position : position;
+        if (previous && rows[start].position > previous + hop * 1.6)
+            remaining -= int(std::min(double(length), std::round((rows[start].position - previous) / hop) - 1));
+    }
+    if (start)
+        position = rows[start - 1].position;
+    for (size_t index = start; index < rows.size(); ++index) {
+        const auto& row = rows[index];
         if (position && row.position > position + hop * 1.6) {
             const int gap = int(std::min(double(length), std::round((row.position - position) / hop) - 1));
             HistoryLine blank;
             blank.db.fill(floorDb);
-            for (int i = 0; i < gap; ++i)
+            for (int i = index == start ? std::max(0, -remaining) : 0; i < gap; ++i)
                 append(blank);
         }
         append(row);

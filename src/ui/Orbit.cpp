@@ -70,6 +70,18 @@ void Renderer::background(Graphics& g, Box b, bool stage, float opacity) {
 }
 
 void Renderer::prepare(const Settings& s) {
+    // The exporter may advance Motion before calling draw. Key the projection on
+    // the actual envelopes, not a frame number. Silence can then reuse the ring
+    // once the release ends, while even a small first attack invalidates it.
+    if (prepared && settings == s && projected.travel == motion.travel && projected.drive == motion.drive &&
+        projected.low == motion.low && projected.hit == motion.hit && projected.top == motion.top &&
+        projected.stereo == motion.stereo && projected.pan == motion.pan && projected.band == motion.band &&
+        projected.edge == motion.edge)
+        return;
+    prepared = true;
+    settings = s;
+    projected = motion;
+    imageGlow = -1; // also invalidate the CPU image when currently drawing through GL
     motion.render(rays, s);
     // Continuous palettes. Keep the most saturated colours in the translucent fabric.
     const auto& stops = ramp(s.colour);
@@ -99,6 +111,7 @@ void Renderer::prepare(const Settings& s) {
 void Renderer::cpu(Graphics& g, Box b, float glow, float silk, bool coarse, float opacity) {
     const int n = std::clamp(roundToInt(b.getWidth() * (coarse ? .8f : 1.f)), 20, coarse ? 512 : 1200);
     if (colourImage.getWidth() != n) {
+        imageGlow = -1;
         polar.resize(n * n);
         colourImage = Image(Image::ARGB, n, n, true, SoftwareImageType{});
         for (int y = 0; y < n; ++y)
@@ -106,6 +119,32 @@ void Renderer::cpu(Graphics& g, Box b, float glow, float silk, bool coarse, floa
                 const float u = (x + .5f) * 2 / n - 1.f, v = (y + .5f) * 2 / n - 1.f;
                 polar[y * n + x] = {std::sqrt(u * u + v * v), fract(std::atan2(v, u) / turn) * sectors};
             }
+    }
+    if (imageGlow != glow || imageSilk != silk) {
+        shade(n, glow, silk);
+        imageGlow = glow;
+        imageSilk = silk;
+    }
+    g.setOpacity(opacity);
+    g.drawImage(colourImage, b);
+    g.setOpacity(1.f);
+}
+
+void Renderer::shade(int n, float glow, float silk) {
+    // One interpolation setup per sector instead of seven differences and a
+    // wraparound per pixel. Keep all inputs for a sector in one cache line.
+    struct alignas(64) Segment {
+        Ray ray, delta;
+        Colour3 tint, tintDelta;
+        float normal;
+    };
+    std::array<Segment, sectors> segments;
+    for (int i = 0; i < sectors; ++i) {
+        const int j = (i + 1) % sectors;
+        const auto a = rays[i], b = rays[j];
+        const auto c = hues[i], e = hues[j];
+        segments[i] = {a, {b.radius - a.radius, b.fold - a.fold, b.fringe - a.fringe, b.heat - a.heat},
+                       c, {e.r - c.r, e.g - c.g, e.b - c.b}, normals[i]};
     }
     const float pixel = std::max(2.f / n, .0023f), active = motion.drive;
     const float strands = std::clamp(n * .038f, 4.f, 24.f);
@@ -120,18 +159,22 @@ void Renderer::cpu(Graphics& g, Box b, float glow, float silk, bool coarse, floa
                 row[x].setARGB(0, 0, 0, 0);
                 continue;
             }
-            const int i = int(k) & (sectors - 1), j = (i + 1) & (sectors - 1);
+            const auto& segment = segments[int(k) & (sectors - 1)];
             const float t = k - int(k);
-            const Ray a = rays[i], b1 = rays[j];
-            auto blend = [t](float start, float end) { return start + (end - start) * t; };
-            const float d = rho - blend(a.radius, b1.radius);
-            const float heat = blend(a.heat, b1.heat);
-            const float fold = blend(a.fold, b1.fold);
-            const float fringe = blend(a.fringe, b1.fringe);
-            const float dist = std::abs(d) * normals[i];
+            const auto a = segment.ray, delta = segment.delta;
+            const float d = rho - (a.radius + delta.radius * t);
+            const float heat = a.heat + delta.heat * t;
+            const float fold = a.fold + delta.fold * t;
+            const float fringe = a.fringe + delta.fringe * t;
+            const float dist = std::abs(d) * segment.normal;
             const float core = unit(1.24f - dist * invPixel);
-            const float halo =
-                glow * (1.14f * bell(dist / .010f) + .46f * bell(dist / .046f) + .17f * bell(d / .165f));
+            // Group the four independent falloffs for auto-vectorization.
+            constexpr float widths[]{.010f, .046f, .165f, .006f};
+            const float offsets[]{dist, dist, d, dist};
+            float falloff[4];
+            for (int k = 0; k < 4; ++k)
+                falloff[k] = bell(offsets[k] / widths[k]);
+            const float halo = glow * (1.14f * falloff[0] + .46f * falloff[1] + .17f * falloff[2]);
             auto fabric = [&](float width, float count, float factor) {
                 if (d * width <= 0 || std::abs(d) >= std::abs(width))
                     return 0.f;
@@ -147,16 +190,16 @@ void Renderer::cpu(Graphics& g, Box b, float glow, float silk, bool coarse, floa
             const float fade = unit((1 - rho) * 10) * unit((rho - .14f) * 7);
             const float intensity = fade * (.12f + .88f * active) * (.57f + .65f * heat);
             const float colour = intensity * (1.6f * core + halo + veil);
-            const float white = intensity * (.85f * core + .16f * glow * bell(dist / .006f) + .08f * veil);
-            const auto c = hues[i], cc = hues[j];
-            const float alpha = unit(white + colour);
-            row[x].setARGB(byte(alpha), byte(blend(c.r, cc.r) * colour + white),
-                           byte(blend(c.g, cc.g) * colour + white), byte(blend(c.b, cc.b) * colour + white));
+            const float white = intensity * (.85f * core + .16f * glow * falloff[3] + .08f * veil);
+            const auto c = segment.tint, dc = segment.tintDelta;
+            const float tint[]{1.f, c.r + dc.r * t, c.g + dc.g * t, c.b + dc.b * t};
+            int bytes[4];
+            // All terms are nonnegative. Saturate all four channels together.
+            for (int k = 0; k < 4; ++k)
+                bytes[k] = int(std::min(1.f, tint[k] * colour + white) * 255.f + .5f);
+            row[x].setARGB(uint8(bytes[0]), uint8(bytes[1]), uint8(bytes[2]), uint8(bytes[3]));
         }
     }
-    g.setOpacity(opacity);
-    g.drawImage(colourImage, b);
-    g.setOpacity(1.f);
 }
 
 namespace {
@@ -272,7 +315,8 @@ void Renderer::dust(Graphics& g, Box b, const Settings& s, bool coarse) {
     const float r = b.getWidth() * .5f;
     const int count = std::min(coarse ? 240 : 950, int(r * 2.45f));
     const double time = motion.travel;
-    std::array<Path, 20> batches;
+    for (auto& batch : batches)
+        batch.clear(); // retain capacity across frames, never retain any sparks
     for (int i = 0; i < count; ++i) {
         const float id = float(i);
         const float age = float(std::fmod(seed(i + 327) + time * (.12f + .39f * seed(i + 194)), 1.));

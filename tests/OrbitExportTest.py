@@ -31,7 +31,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert raw[:3] == bytes(3) and raw[:frame_bytes] != raw[-frame_bytes:]
     assert raw == export(source, 161, 90, 60, blank)
     assert raw != export(source, 161, 90, 60, samples / "Orbit-Solar.spectra")
-    portrait = export(samples / "Quiet-Stereo.wav", 90, 161, 30)
+    silent = Path(folder) / "silent.wav"
+    with wave.open(str(silent), "wb") as f:
+        f.setparams((2, 2, 48000, 0, "NONE", "PCM"))
+        f.writeframes(bytes(2 * 48000 * 4))
+    portrait = export(silent, 90, 161, 30)
     assert len(portrait) == frame_bytes * 60
     assert not export(source, 7, 90, 80, succeeds=False)
     assert not export(source, 161, 90, 60, samples / "missing.spectra", succeeds=False)

@@ -9,6 +9,7 @@ Biquad Biquad::pass(double rate, double hz, bool high) {
 }
 void MeterBank::reset(double rate, int channels) {
     *this = MeterBank{};
+    gates.reserve(exactBlocks);
     sr = rate;
     channelCount = channels;
     segmentSamples = std::max(1, int(std::llround(sr / 10)));
@@ -37,11 +38,11 @@ void MeterBank::reset(double rate, int channels) {
             const double x = t - (taps / 2 - 1) - (p + 1) * 0.25;
             const double win =
                 0.42 - 0.5 * std::cos(2 * pi * t / (taps - 1)) + 0.08 * std::cos(4 * pi * t / (taps - 1));
-            frac[p][t] = std::sin(pi * x) / (pi * x) * win;
-            sum += frac[p][t];
+            frac[t][p] = std::sin(pi * x) / (pi * x) * win;
+            sum += frac[t][p];
         }
-        for (auto& v : frac[p])
-            v /= sum;
+        for (auto& tap : frac)
+            tap[p] /= sum;
     }
 }
 void MeterBank::tick(float l, float r, Frame& f) {
@@ -69,11 +70,18 @@ void MeterBank::tick(float l, float r, Frame& f) {
         buf[delayAt] = buf[delayAt + taps] = input[c];
         const float* samples = buf.data() + delayAt + 1;
         tp = std::max(tp, ax);
-        for (const auto& coeff : frac) {
-            double sum = 0;
-            for (int i = 0; i < taps; ++i)
-                sum += coeff[i] * samples[i];
-            tp = std::max(tp, std::abs(sum));
+        if (ax != 0)
+            tail[c] = taps;
+        if (tail[c]) {
+            --tail[c];
+            double a = 0, b = 0, d = 0;
+            for (int i = 0; i < taps; ++i) {
+                const double sample = samples[i];
+                a += frac[i][0] * sample;
+                b += frac[i][1] * sample;
+                d += frac[i][2] * sample;
+            }
+            tp = std::max({tp, std::abs(a), std::abs(b), std::abs(d)});
         }
         clip |= (ax >= 1.0);
     }
@@ -102,13 +110,29 @@ void MeterBank::completeSegment(Frame& f) {
     if (completed >= 30)
         f.shortTerm = loudness(std::accumulate(energy.begin(), energy.end(), 0.0) / 30);
     if (f.momentary > -70) {
-        gates.push_back(p);
+        if (qualified < exactBlocks)
+            gates.push_back(p);
+        else {
+            if (older.empty())
+                older.resize(12001);
+            auto& old = gates[qualified % exactBlocks];
+            auto& bin = older[std::clamp(int((loudness(old) + 70) * 100), 0, 12000)];
+            bin.sum += old;
+            ++bin.count;
+            old = p;
+        }
+        ++qualified;
         gateSum += p;
     }
     if (!gates.empty() && (completed <= 10 || completed % 10 == 0)) {
-        const double relative = 0.1 * gateSum / double(gates.size());
+        const double relative = 0.1 * gateSum / double(qualified);
         double gated = 0;
-        size_t count = 0;
+        uint64_t count = 0;
+        for (const auto& bin : older)
+            if (bin.count && bin.sum > relative * bin.count) {
+                gated += bin.sum;
+                count += bin.count;
+            }
         for (double block : gates)
             if (block > relative) {
                 gated += block;

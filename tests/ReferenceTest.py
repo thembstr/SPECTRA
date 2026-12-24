@@ -5,12 +5,23 @@ import subprocess
 import sys
 import tempfile
 import wave
-from make_fixture import write_loop
+import random
+import struct
 
 with tempfile.TemporaryDirectory() as folder:
-    wav = pathlib.Path(folder) / "Bench-Loop.wav"
+    wav = pathlib.Path(folder) / "reference.wav"
     raw = wav.with_suffix(".pcm")
-    write_loop(str(wav), seconds=6)
+    # Deterministic, non-musical blocks exercise both gates and true peaks.
+    rng = random.Random(219)
+    with wave.open(str(wav), "wb") as output:
+        output.setparams((2, 2, 48000, 0, "NONE", "PCM"))
+        for level in (0, 2500, 180, 6000, 3, 2700):
+            block = bytearray(48000 * 4)
+            for i in range(48000):
+                struct.pack_into("<hh", block, 4 * i, rng.randint(-level, level), rng.randint(-level, level))
+            if level == 6000:
+                struct.pack_into("<hh", block, 10000, 30000, -27000)
+            output.writeframes(block)
     with wave.open(str(wav)) as reader:
         raw.write_bytes(reader.readframes(reader.getnframes()))
     out = subprocess.run([sys.argv[1], str(raw), "48000"], text=True, capture_output=True, check=True)
