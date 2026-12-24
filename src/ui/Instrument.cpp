@@ -1,4 +1,5 @@
 #include "Instrument.h"
+#include "Hud.h"
 #include <iomanip>
 #include <sstream>
 namespace spectra {
@@ -13,14 +14,12 @@ static void line(Graphics& g, float x, float y, float xx, float yy, Colour c, fl
 void textLine(Graphics& g, String s, Box b, float size, Colour c, bool bold, int align, bool mono) {
     if (b.getWidth() <= 2 || b.getHeight() <= 2)
         return;
-    Font font(mono ? Font::getDefaultMonospacedFontName() : Font::getDefaultSansSerifFontName(), size,
-              bold ? Font::bold : Font::plain);
-    g.setFont(font);
+    g.setFont(hudFont(size, bold, mono));
     g.setColour(c);
     g.drawFittedText(s, b.toNearestInt(), align, 1, .88f);
 }
 void caption(Graphics& g, String s, Box b, Colour c, float size) {
-    g.setFont(Font(size, Font::bold).withExtraKerningFactor(.095f));
+    g.setFont(hudFont(size, true).withExtraKerningFactor(.075f));
     g.setColour(c);
     g.drawFittedText(s.toUpperCase(), b.toNearestInt(), Justification::centredLeft, 1, .83f);
 }
@@ -288,15 +287,37 @@ void Instrument::paint(Graphics& g) {
     float pad = getWidth() < 125 ? 7.f : 12.f;
     auto b = card.reduced(pad, tiny ? 4.f : 8.f);
     Box header = b.removeFromTop(tiny ? 19.f : 25.f);
-    Colour accent = (id == Scope || id == VU || id == Sub) ? p.ice
-                    : (id == Field || id == Waterfall)     ? p.violet
-                                                           : p.cyan;
+    const auto accent = hudAccent(p, id);
     const bool orbiting = id == Field && ws.orbitView;
     const bool compact = getWidth() < 134;
-    if (!compact)
-        glyph(g, id, header, p);
-    caption(g, orbiting ? "Orbit" : moduleNames[id],
-            header.withTrimmedLeft(compact ? 0.f : 20.f).withTrimmedRight(4), p.ink, compact ? 9.3f : 11.5f);
+    // Reserve the live readout independently of the title: names and values
+    // never fight for the same pixels at compact widths.
+    float reserved = 6.f;
+    if (orbiting && header.getWidth() > 144)
+        reserved = 73.f;
+    else if ((id == Scope || id == Field) && header.getWidth() > 187)
+        reserved = 77.f;
+    else if (id == SpectrumView && reference.matches(f) && header.getWidth() > 160 && !recording)
+        reserved = 42.f;
+    else if (id == Loudness && (f.maxTruePeak >= 0 || f.clips) && header.getWidth() > 155)
+        reserved = 78.f;
+    auto title = header.withTrimmedRight(reserved);
+    if (!compact) {
+        auto icon = header.withWidth(18.f).withSizeKeepingCentre(18.f, 16.f);
+        auto surround = hudFrame(icon, 4.f);
+        g.setColour(accent.withAlpha(.16f));
+        g.fillPath(surround);
+        g.setColour(accent.withAlpha(.45f));
+        g.strokePath(surround, PathStrokeType(.65f));
+        glyph(g, id, header.withTrimmedLeft(2.f), p);
+        title.removeFromLeft(23.f);
+    }
+    if (header.getWidth() > 320.f && reserved == 6.f) {
+        auto index = title.removeFromRight(33.f);
+        textLine(g, "M/" + String(id + 1).paddedLeft('0', 2), index, 9.f, accent.withAlpha(.75f),
+                 false, Justification::centredRight, true);
+    }
+    caption(g, orbiting ? "Orbit" : moduleNames[id], title, p.ink, compact ? 10.f : 12.5f);
     if (orbiting && header.getWidth() > 144) {
         const String value = ws.ring.sensitivity == 0 ? "RING"
                                                       : (ws.ring.sensitivity > 0 ? "+" : "") +

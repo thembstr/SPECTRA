@@ -1,3 +1,4 @@
+#include "Hud.h"
 #include "Orbit.h"
 namespace spectra::orbit {
 using namespace juce;
@@ -329,7 +330,7 @@ void Renderer::signature(Graphics& g, Box box) {
     g.setColour(Colour(0xfff2f6ff).withAlpha(.65f + .30f * motion.drive));
     g.fillPath(mark);
     if (name) {
-        g.setFont(Font(std::clamp(d * .0245f, 8.75f, 28.f), Font::bold).withExtraKerningFactor(.255f));
+        g.setFont(hudFont(std::clamp(d * .027f, 9.f, 31.f), true).withExtraKerningFactor(.18f));
         g.setColour(Colour(0xffe9f2ff).withAlpha(.69f + .23f * motion.drive));
         g.drawText("SPECTRA", Box(ctr.x - d * .122f, ctr.y + d * .041f, d * .25f, d * .044f),
                    Justification::centred, false);

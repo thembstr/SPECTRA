@@ -210,7 +210,7 @@ Open the file from the source menu. Desktop also accepts `--file "path/to/file.w
 - [Image-Line’s plugin installation guide](https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/basics_externalplugins.htm)
 - [Microsoft’s WASAPI loopback documentation](https://learn.microsoft.com/en-us/windows/win32/coreaudio/loopback-recording)
 - [ITU-R BS.1770-5](https://www.itu.int/rec/R-REC-BS.1770/en)
-- [MiniMeters](https://minimeters.app/) provided a functional reference for the desktop-strip workflow. SPECTRA uses original application code and interface artwork.
+- [MiniMeters](https://minimeters.app/) provided a functional reference for the desktop-strip workflow. SPECTRA uses original application code and interface artwork. The HUD uses the open-source Chakra Petch font, bundled under SIL OFL 1.1.
 
 SPECTRA is distributed under GPL-3.0. Dependency notices are in `third_party/`.
 

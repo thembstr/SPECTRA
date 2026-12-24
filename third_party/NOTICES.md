@@ -8,3 +8,5 @@ The GitHub Windows build uses Visual Studio 2022. The 0.6.0 and 0.7.0 Windows cr
 - [LLVM-MinGW release](https://github.com/mstorsjo/llvm-mingw/releases/tag/20250730)
 - [MinGW-w64](https://www.mingw-w64.org/)
 
+
+The HUD uses Chakra Petch Regular and SemiBold, copyright 2018 The Chakra Petch Project Authors, distributed unmodified under SIL Open Font License 1.1. Font files and the full copyright/license are included. Upstream: [Google Fonts snapshot](https://github.com/google/fonts/tree/4febb7aee8aa924ee197e5d6e47365ea4bbb1426/ofl/chakrapetch); see [Chakra-Petch-OFL.txt](Chakra-Petch-OFL.txt).

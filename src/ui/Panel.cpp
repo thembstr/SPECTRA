@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include "Hud.h"
 #include "PortraitLayout.h"
 namespace spectra {
 using namespace juce;
@@ -16,20 +17,25 @@ void addFlag(PopupMenu& m, String name, bool current, std::function<void()> acti
 }
 } // namespace
 void Face::drawButtonBackground(Graphics& g, Button& b, const Colour&, bool hot, bool down) {
-    auto r = b.getLocalBounds().toFloat().reduced(.7f);
+    auto r = b.getLocalBounds().toFloat().reduced(.8f);
     const bool on = b.getToggleState() || hot || down;
-    const float opacity = down ? .28f : on ? .19f : .085f;
-    g.setGradientFill(ColourGradient(p.cyan.withAlpha(.65f * opacity), r.getTopLeft(),
-                                     p.violet.withAlpha(opacity), r.getBottomRight(), false));
-    g.fillRoundedRectangle(r, 6);
-    g.setGradientFill(ColourGradient((on ? p.cyan : p.ice).withAlpha(on ? .85f : .31f), r.getTopLeft(),
-                                     p.violet.withAlpha(on ? .72f : .29f), r.getBottomRight(), false));
-    g.drawRoundedRectangle(r, 6, .9f);
+    const float opacity = down ? .24f : on ? .13f : .045f;
+    auto frame = hudFrame(r, 6.f);
+    g.setColour(p.panel.withAlpha(.88f));
+    g.fillPath(frame);
+    g.setGradientFill(ColourGradient(p.cyan.withAlpha(opacity), r.getTopLeft(),
+                                     p.violet.withAlpha(opacity * .22f), r.getBottomRight(), false));
+    g.fillPath(frame);
+    g.setColour((on ? p.cyan : p.border).interpolatedWith(p.ice, on ? .24f : .08f));
+    g.strokePath(frame, PathStrokeType(on ? 1.15f : .8f));
+    g.setColour(p.cyan.withAlpha(on ? .95f : .36f));
+    g.fillRect(r.getX() + 5, r.getBottom() - 2, std::max(0.f, std::min(r.getWidth() - 10, on ? 25.f : 8.f)), 1.2f);
 }
 void Face::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
-    textLine(g, b.getButtonText(), b.getLocalBounds().toFloat().reduced(5, 0), 12,
+    textLine(g, b.getButtonText(), b.getLocalBounds().toFloat().reduced(5, 0), 13,
              b.getToggleState() ? p.cyan : p.ink, true, Justification::centred);
 }
+Font Face::getPopupMenuFont() { return hudFont(15.f); }
 Panel::Panel(Workspace w, Controls c) : ws(std::move(w)), control(std::move(c)) {
     setLookAndFeel(&face);
     setWantsKeyboardFocus(true);
@@ -486,30 +492,54 @@ void Panel::paint(Graphics& g) {
     logo.addColour(.71, p.violet);
     g.setGradientFill(logo);
     g.strokePath(mark, PathStrokeType(2.65f, PathStrokeType::curved, PathStrokeType::rounded));
-    ColourGradient rail(p.cyan.withAlpha(.60f), 14.f, float(header) - .5f, p.flare.withAlpha(0.f),
-                        float(getWidth()), float(header) - .5f, false);
-    rail.addColour(.23, p.ice.withAlpha(.41f));
-    rail.addColour(.58, p.violet.withAlpha(.22f));
-    g.setGradientFill(rail);
-    g.fillRect(10.f, float(header) - .9f, b.getWidth() - 20.f, .8f);
+
+    // A segmented structural rail, not a new animated effect.
+    const float railY = float(header) - 1.5f;
+    g.setColour(p.border.withAlpha(.86f));
+    g.fillRect(10.f, railY, std::max(0.f, b.getWidth() - 20.f), .7f);
+    g.setGradientFill(ColourGradient(p.cyan.withAlpha(.94f), 10.f, railY,
+                                     p.violet.withAlpha(.45f), 158.f, railY, false));
+    g.fillRect(10.f, railY - 1.f, std::min(148.f, std::max(0.f, b.getWidth() - 20.f)), 1.8f);
+    if (getWidth() > 230)
+        for (int i = 0; i < 5; ++i) {
+            g.setColour(p.ice.withAlpha(i < 2 ? .46f : .18f));
+            g.drawLine(167.f + 6.f * i, railY, 170.f + 6.f * i, railY - 3.f, .85f);
+        }
+
     if (phoneView || getWidth() >= 290) {
         g.setColour(p.ink);
-        g.setFont(Font(header < 40 ? 16.f : 20.f, Font::bold).withExtraKerningFactor(.13f));
-        g.drawText("SPECTRA", 47, 0, 119, header, Justification::centredLeft);
+        g.setFont(hudFont(header < 40 ? 19.f : 23.f, true).withExtraKerningFactor(.085f));
+        const float titleH = header < 40 ? float(header) : float(header) * .67f;
+        g.drawFittedText("SPECTRA", Rectangle<int>(47, header < 40 ? 0 : 2, 121, int(titleH)),
+                         Justification::centredLeft, 1, .83f);
+        if (header >= 40)
+            caption(g, "AUDIO // TELEMETRY", {47.f, titleH - 2.f, 123.f, float(header) - titleH - 1.f},
+                    p.dim.withAlpha(.82f), 8.2f);
     }
-    if (phoneView)
+    if (phoneView) {
+        if (getWidth() > 300) {
+            auto mode = Box(b.getWidth() - 129.f, 0.f, 107.f, float(header));
+            textLine(g, "PORTRAIT / 9:16", mode, 10.f, p.dim, false, Justification::centredRight, true);
+        }
         return;
-    if (getWidth() > 700) {
-        float sx = 174;
-        g.setColour(p.border);
-        g.drawVerticalLine(int(sx), header * .32f, header * .68f);
-        g.setColour(held ? p.amber : live ? p.cyan : p.dim);
-        g.fillEllipse(sx + 13, header * .5f - 2.6f, 5.2f, 5.2f);
-        caption(g,
-                held   ? "Display held"
-                : live ? "Live input"
-                       : "Awaiting audio",
-                {sx + 24, 0, 130.f, float(header)}, p.dim, 10);
+    }
+    // Reserve the exact space available before the first visible control.
+    int buttonStart = getWidth();
+    for (auto* button : {&settingsButton, &holdButton, &layoutButton, &sourceButton, &referenceButton})
+        if (button->isVisible())
+            buttonStart = std::min(buttonStart, button->getX());
+    if (buttonStart > 304) {
+        auto status = Box(179.f, 7.f, std::min(145.f, float(buttonStart - 190)), float(header) - 14.f);
+        const auto state = held ? p.amber : live ? p.cyan : p.dim;
+        auto frame = hudFrame(status, 5.f);
+        g.setColour(p.panel.withAlpha(.68f));
+        g.fillPath(frame);
+        g.setColour(state.withAlpha(.35f));
+        g.strokePath(frame, PathStrokeType(.8f));
+        g.setColour(state);
+        g.fillRect(status.getX() + 6.f, status.getCentreY() - 2.3f, 4.6f, 4.6f);
+        caption(g, held ? "Display held" : live ? "Live input" : "Awaiting audio",
+                status.withTrimmedLeft(17.f).withTrimmedRight(5.f), state.interpolatedWith(p.ink, .32f), 10.f);
     }
     float fy = b.getHeight() - (getHeight() < 160 ? 15 : 22);
     auto time = String(int(frame.position / frame.rate) / 60).paddedLeft('0', 2) + ":" +
@@ -518,7 +548,11 @@ void Panel::paint(Graphics& g) {
                   (frame.channels == 1 ? "MONO" : "STEREO") + "    /    " + String(frame.fft) + " FFT";
     if (frame.dropped)
         info += "    /    " + String(static_cast<int64>(frame.dropped)) + " samples missed";
-    textLine(g, toastUntil > lastTick ? toast : info, {12, fy, b.getWidth() * .67f, b.getHeight() - fy}, 10,
+    g.setColour(p.border.withAlpha(.85f));
+    g.fillRect(10.f, fy, std::max(0.f, b.getWidth() - 20.f), .75f);
+    g.setColour(p.ice.withAlpha(.78f));
+    g.fillRect(10.f, fy + 4.f, 2.f, std::max(0.f, b.getHeight() - fy - 8.f));
+    textLine(g, toastUntil > lastTick ? toast : info, {18, fy, b.getWidth() * .63f, b.getHeight() - fy}, 10,
              p.dim, false, Justification::centredLeft, true);
     String status = String(themeNames[ws.theme]) + "    /    " + time;
     if (degraded)

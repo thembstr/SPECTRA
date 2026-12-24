@@ -27,6 +27,10 @@ def collect(build):
         for path in sorted(directory.rglob("*")):
             if path.is_file():
                 files[path.relative_to(directory.parent).as_posix()] = path
+    # These screenshots are from the actual software HUD with labelled illustrative
+    # telemetry, not a mock-up or a physical GPU/DAW capture.
+    for path in sorted((build / "hud-preview").glob("*.png")):
+        files["Previews/" + path.name] = path
     for path in sorted((ROOT / "third_party").iterdir()):
         if path.is_file() and path.suffix in (".md", ".txt"):
             files["third_party/" + path.name] = path

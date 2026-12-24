@@ -1,4 +1,5 @@
 #include "Surface.h"
+#include "Hud.h"
 
 namespace spectra {
 using namespace juce;
@@ -54,7 +55,7 @@ Image sky(int w, int h, float scale, const Palette& p, float finish, int id, boo
     g.addTransform(AffineTransform::scale(scale));
     const float width = w / scale, height = h / scale;
     if (stars) {
-        const int count = std::min(1250, int(width * height / (deck ? 2050.f : 970.f)));
+        const int count = std::min(420, int(width * height / (deck ? 3500.f : 2800.f)));
         Path dots[3];
         for (int k = 0; k < count; ++k) {
             float x = (.5f + noise(k * 7, id + 41)) * width;
@@ -68,9 +69,25 @@ Image sky(int w, int h, float scale, const Palette& p, float finish, int id, boo
                 dots[0].addEllipse(x - .99f, y - .99f, r + 2.f, r + 2.f);
         }
         for (int i = 0; i < 3; ++i) {
-            g.setColour(p.ink.withAlpha((.12f + .15f * i) * finish));
+            g.setColour(p.ink.withAlpha((.07f + .085f * i) * finish));
             g.fillPath(dots[i]);
         }
+    }
+    // Fine architectural edges stay behind the data. Cache them with the
+    // material map rather than redrawing particles or ornament every tick.
+    if (deck) {
+        Path engraving;
+        const float inset = std::min(12.f, width * .025f);
+        for (float y : {height * .22f, height * .49f, height * .76f}) {
+            engraving.startNewSubPath(inset, y);
+            engraving.lineTo(inset + 8.f, y + 8.f);
+            engraving.lineTo(inset + 15.f, y + 8.f);
+            engraving.startNewSubPath(width - inset, y);
+            engraving.lineTo(width - inset - 8.f, y + 8.f);
+            engraving.lineTo(width - inset - 15.f, y + 8.f);
+        }
+        g.setColour(p.ice.withAlpha(.17f * finish));
+        g.strokePath(engraving, PathStrokeType(.75f));
     }
     float crown = deck ? 49.f : (height < 133.f ? 23.f : 34.f);
     ColourGradient sheen(p.ice.withAlpha(.098f * finish), 0, 0, p.ice.withAlpha(0.f), 0, crown, false);
@@ -101,22 +118,52 @@ void Surface::draw(Graphics& g, Rectangle<int> bounds, const Workspace& ws, cons
             Graphics m(image);
             m.addTransform(AffineTransform::scale(scale));
             auto b = bounds.withPosition(0, 0).toFloat().reduced(1.f);
-            const float corner = std::min({8.f, b.getWidth() * .15f, b.getHeight() * .1f});
+            const float bevel = std::min({13.f, b.getWidth() * .15f, b.getHeight() * .17f});
+            const auto accent = hudAccent(p, module);
+            const auto shell = hudFrame(b, bevel);
             m.setFillType(FillType(stock, AffineTransform::scale(1.f / scale)));
-            m.fillRoundedRectangle(b, corner);
-            ColourGradient rim(p.border.interpolatedWith(p.cyan, .26f * ws.finish), b.getTopLeft(),
-                               p.border.interpolatedWith(p.flare, .19f * ws.finish), b.getBottomRight(), false);
-            rim.addColour(.20, p.border.interpolatedWith(p.ice, .19f * ws.finish));
-            rim.addColour(.52, p.border);
-            rim.addColour(.79, p.border.interpolatedWith(p.violet, .20f * ws.finish));
-            m.setGradientFill(rim);
-            m.drawRoundedRectangle(b, corner, .95f);
-            const float y = b.getY() + (b.getHeight() < 131.f ? 21.f : 30.f);
-            ColourGradient divider(p.cyan.withAlpha(.18f * ws.finish), b.getX(), y, p.flare.withAlpha(0.f),
-                                   b.getRight(), y, false);
-            divider.addColour(.34, p.ice.withAlpha(.1f * ws.finish));
-            m.setGradientFill(divider);
-            m.fillRect(b.getX() + 9, y, b.getWidth() - 18, .8f);
+            m.fillPath(shell);
+            {
+                Graphics::ScopedSaveState clip(m);
+                m.reduceClipRegion(shell);
+                const float y = b.getY() + (b.getHeight() < 131.f ? 21.f : 30.f);
+                // A solid, data-first header visor and a dark plot bed.
+                m.setColour(p.back.interpolatedWith(p.panel, .30f).withAlpha(.73f));
+                m.fillRect(b.withHeight(y - b.getY()));
+                ColourGradient visor(accent.withAlpha(.19f * ws.finish), b.getX(), y,
+                                      accent.withAlpha(0.f), b.getRight() * .92f, y, false);
+                m.setGradientFill(visor);
+                m.fillRect(b.withHeight(y - b.getY()));
+                m.setColour(p.border.withAlpha(.79f));
+                m.fillRect(b.getX(), y, b.getWidth(), .75f);
+                m.setGradientFill(ColourGradient(accent.withAlpha(.89f), b.getX(), y,
+                                                 accent.withAlpha(0.f), b.getX() + b.getWidth() * .53f, y, false));
+                m.fillRect(b.getX(), y - 1.f, b.getWidth() * .53f, 1.5f);
+                // A stamped three-mark detail at the upper chamfer.
+                if (b.getWidth() > 115.f && b.getHeight() > 43.f)
+                    for (int k = 0; k < 3; ++k) {
+                        m.setColour(accent.withAlpha(k == 0 ? .66f : .24f));
+                        const float x = b.getRight() - bevel - 4.f - 5.f * k;
+                        m.drawLine(x, b.getY() + 2.f, x + 3.f, b.getY() + 5.f, .8f);
+                    }
+                m.setColour(accent.withAlpha(.13f * ws.finish));
+                m.fillRect(b.getX() + 1.5f, y + 9.f, 1.15f,
+                           std::min(42.f, std::max(0.f, b.getBottom() - y - 16.f)));
+            }
+            m.setGradientFill(ColourGradient(p.border.interpolatedWith(accent, .34f), b.getTopLeft(),
+                                             p.border.interpolatedWith(p.flare, .12f), b.getBottomRight(), false));
+            m.strokePath(shell, PathStrokeType(.9f));
+            // Two opposed precision brackets define the frame silhouette.
+            Path corners;
+            const float arm = std::min(20.f, b.getWidth() * .19f);
+            corners.startNewSubPath(b.getX(), b.getY() + arm * .58f);
+            corners.lineTo(b.getX(), b.getY());
+            corners.lineTo(b.getX() + arm, b.getY());
+            corners.startNewSubPath(b.getRight() - arm, b.getBottom());
+            corners.lineTo(b.getRight(), b.getBottom());
+            corners.lineTo(b.getRight(), b.getBottom() - arm * .58f);
+            m.setColour(accent.withAlpha(.84f));
+            m.strokePath(corners, PathStrokeType(1.6f, PathStrokeType::mitered, PathStrokeType::butt));
         }
     }
     g.setColour(Colours::white.withAlpha(ws.opacity));

@@ -21,7 +21,7 @@ class Face : public juce::LookAndFeel_V4 {
     Palette p = palette(0);
     void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
     void drawButtonText(juce::Graphics&, juce::TextButton&, bool, bool) override;
-    juce::Font getPopupMenuFont() override { return juce::Font(14.f); }
+    juce::Font getPopupMenuFont() override;
 };
 class Panel : public juce::Component {
   public:
