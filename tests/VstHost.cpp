@@ -16,6 +16,10 @@
 #include <pluginterfaces/vst/ivsteditcontroller.h>
 #include <pluginterfaces/vst/ivstmessage.h>
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+#include <filesystem>
+#include <memory>
 #else
 #include <dlfcn.h>
 #endif
@@ -26,6 +30,33 @@ void check(bool ok, const char* message) {
     if (!ok)
         throw std::runtime_error(message);
 }
+#ifdef __APPLE__
+template <class T> auto ownCF(T* ref) {
+    return std::unique_ptr<T, decltype(&CFRelease)>(ref, &CFRelease);
+}
+auto loadBundle(const char* argument) {
+    // CTest passes the Mach-O target file. Package checks can pass the bundle itself.
+    auto path = std::filesystem::absolute(argument);
+    if (path.parent_path().filename() == "MacOS" && path.parent_path().parent_path().filename() == "Contents")
+        path = path.parent_path().parent_path().parent_path();
+    check(path.extension() == ".vst3", "expected a macOS .vst3 bundle or its executable");
+    auto url = ownCF(CFURLCreateFromFileSystemRepresentation(
+        nullptr, reinterpret_cast<const UInt8*>(path.c_str()),
+        static_cast<CFIndex>(path.native().size()), true));
+    check(url != nullptr, "create VST3 bundle URL");
+    auto bundle = ownCF(CFBundleCreate(nullptr, url.get()));
+    check(bundle != nullptr, "create VST3 bundle");
+    CFErrorRef error = nullptr;
+    if (!CFBundleLoadExecutableAndReturnError(bundle.get(), &error)) {
+        if (error) {
+            CFShow(error);
+            CFRelease(error);
+        }
+        throw std::runtime_error("load macOS VST3 executable");
+    }
+    return bundle;
+}
+#endif
 // Recall a linked project state, then process a phase-inverted bass tone with
 // the editor closed. A separate receiver checks the audio-derived measurements.
 void sendLinkedTone(IComponent* c, IAudioProcessor* p) {
@@ -176,6 +207,17 @@ int main(int argc, char** argv) {
         auto symbol = [&](const char* s) { return GetProcAddress(module, s); };
         check(module, "load Windows module");
         check(reinterpret_cast<bool (*)()>(symbol("InitDll"))(), "InitDll");
+#elif defined(__APPLE__)
+        auto module = loadBundle(argv[1]);
+        auto symbol = [&](const char* s) {
+            auto name = ownCF(CFStringCreateWithCString(nullptr, s, kCFStringEncodingASCII));
+            check(name != nullptr, "create VST3 symbol name");
+            return CFBundleGetFunctionPointerForName(module.get(), name.get());
+        };
+        auto enter = reinterpret_cast<bool (*)(CFBundleRef)>(symbol("bundleEntry"));
+        auto leave = reinterpret_cast<bool (*)()>(symbol("bundleExit"));
+        check(enter && leave, "missing VST3 bundle entry or exit");
+        check(enter(module.get()), "bundleEntry");
 #else
         auto module = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
         if (!module)
@@ -220,6 +262,8 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
         reinterpret_cast<bool (*)()>(symbol("ExitDll"))();
         FreeLibrary(module);
+#elif defined(__APPLE__)
+        check(leave(), "bundleExit");
 #else
         reinterpret_cast<bool (*)()>(symbol("ModuleExit"))();
         dlclose(module);

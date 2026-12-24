@@ -1,9 +1,8 @@
 #include "ui/DisplayClock.h"
 #include "core/Deadline.h"
 #include <iostream>
-int main(int argc, char**) {
+int runGuiTest(int argc, char**) {
     using namespace spectra;
-    juce::ScopedJuceInitialiser_GUI gui;
     auto* messages = juce::MessageManager::getInstance();
     int ticks = 0;
     SteadyClock::time_point first{}, previous{};
@@ -25,8 +24,12 @@ int main(int argc, char**) {
     clock.start(argc > 1);
     messages->runDispatchLoop();
     clock.stop();
+    if (ticks != 121) {
+        std::cerr << "Message loop ended after " << ticks << " of 121 callbacks\n";
+        return 1;
+    }
     auto dt = std::chrono::duration<double>(previous - first).count();
     std::cout << "Message callbacks including one 38 ms stall: " << (ticks - 1) / dt << " Hz, shortest gap "
               << std::chrono::duration<double, std::milli>(smallest).count() << " ms\n";
-    return ticks == 121 && smallest >= FrameDeadline::interval(240) && dt >= .5 ? 0 : 1;
+    return smallest >= FrameDeadline::interval(240) && dt >= .5 ? 0 : 1;
 }

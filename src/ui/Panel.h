@@ -8,7 +8,7 @@ struct Controls {
     std::function<FrameStore&()> feed;
     std::function<juce::String()> source;
     std::function<bool()> remoteMeasurements;
-    std::function<void(juce::PopupMenu&)> sources, window;
+    std::function<void(juce::PopupMenu&)> sources, window, capture;
     std::function<void(const Workspace&)> changed;
     std::function<void()> reset;
     std::function<void()> togglePhoneView;
@@ -78,6 +78,7 @@ class Panel : public juce::Component {
     void timerCallback();
     void commit();
     void toggleHold();
+    void openCaptureMenu();
     void showMenu(juce::PopupMenu, juce::Component*);
     void addTraceMenus(juce::PopupMenu&, int module);
     juce::PopupMenu colourMenu();

@@ -1,6 +1,6 @@
-#include "Sources.h"
+#include "DesktopSession.h"
 #include "ui/Panel.h"
-#include "ui/PortraitLayout.h"
+#include <cstdio>
 #if JUCE_WINDOWS
 #include <windows.h>
 #endif
@@ -16,14 +16,15 @@ class MainWindow final : public DocumentWindow {
         };
         fresh = has("--fresh");
         configFile = Workspace::folder().getChildFile("desktop.xml");
-        Workspace initial;
-        initial.layout = 1;
-        std::unique_ptr<XmlElement> persisted;
-        if (!fresh && configFile.existsAsFile()) {
-            persisted = XmlDocument::parse(configFile);
-            if (persisted)
-                initial.load(*persisted);
-        }
+        DesktopSession selection;
+        if (!fresh && !selection.read(configFile))
+            settingsProtected = true;
+        auto& initial = selection.workspace;
+        phoneUnits = selection.phoneUnits;
+        if (has("--phone-width"))
+            for (int units : portrait::sizes)
+                if (arg("--phone-width") == String(units * portrait::unitsWide))
+                    phoneUnits = units;
         if (has("--studio"))
             initial.layout = 0;
         if (has("--strip"))
@@ -38,18 +39,7 @@ class MainWindow final : public DocumentWindow {
             if (arg("--theme").equalsIgnoreCase(themeNames[i]) ||
                 (i == 0 && arg("--theme").equalsIgnoreCase("Cybernetic")))
                 initial.chooseTheme(i);
-        source.loop = has("--loop") || (persisted && persisted->getBoolAttribute("fileLoop", false));
-        SourceStart selection;
-        if (persisted && initial.restore) {
-            selection.kind =
-                Sources::Kind(std::clamp(persisted->getIntAttribute("source", int(selection.kind)), 0, 3));
-            selection.channel = std::clamp(persisted->getIntAttribute("linkSlot", 1), 1, 4);
-            auto last = persisted->getStringAttribute("audioFile");
-            if (last.isNotEmpty() && File::isAbsolutePath(last))
-                selection.file = File(last);
-            if (selection.kind == Sources::FileInput && !selection.file.existsAsFile())
-                selection = SourceStart{};
-        }
+        source.loop = has("--loop") || selection.loop;
         auto file = arg("--file");
         if (file.isNotEmpty()) {
             selection.file = File::getCurrentWorkingDirectory().getChildFile(file);
@@ -59,7 +49,9 @@ class MainWindow final : public DocumentWindow {
             selection.kind = Sources::Plugin;
             selection.channel = std::clamp(arg("--link").getIntValue(), 1, 4);
         }
-        source.select(selection.kind, selection.channel, selection.file);
+        if (has("--no-input"))
+            selection.kind = Sources::Off;
+        source.select(selection.kind, selection.channel, selection.file, selection.device);
         panel = std::make_unique<Panel>(initial, bindings());
         setContentNonOwned(panel.get(), false);
         setResizable(true, false);
@@ -80,20 +72,19 @@ class MainWindow final : public DocumentWindow {
 #if JUCE_WINDOWS
         clickThrough(false);
 #endif
-        if (panel && !fresh) {
-            auto w = panel->workspace();
-            w.bounds = preOrbitState.isNotEmpty() ? preOrbitState
-                                                  : (phoneView ? regularWindowState : getWindowStateAsString());
-            auto xml = w.xml();
-            xml->setAttribute("source", int(source.kind()));
-            xml->setAttribute("linkSlot", std::max(1, source.slot()));
-            xml->setAttribute("audioFile", source.file().getFullPathName());
-            xml->setAttribute("fileLoop", source.loop.load());
-            if (configFile.getParentDirectory().createDirectory().wasOk()) {
-                TemporaryFile temp(configFile);
-                if (temp.getFile().replaceWithText(xml->toString()))
-                    temp.overwriteTargetFileWithTemporary();
-            }
+        if (panel && !fresh && !settingsProtected) {
+            DesktopSession state;
+            state.workspace = panel->workspace();
+            state.workspace.bounds = preOrbitState.isNotEmpty() ? preOrbitState
+                                       : (phoneView ? regularWindowState : getWindowStateAsString());
+            state.kind = source.kind();
+            state.channel = source.slot();
+            state.device = source.device();
+            state.file = source.file();
+            state.loop = source.loop.load();
+            state.phoneUnits = phoneUnits;
+            if (!state.save(configFile))
+                Logger::writeToLog("SPECTRA could not save desktop settings.");
         }
         clearContentComponent();
         panel.reset();
@@ -101,22 +92,49 @@ class MainWindow final : public DocumentWindow {
     void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
     bool keyPressed(const KeyPress& k) override { return panel && panel->keyPressed(k); }
 
+    BorderSize<int> getBorderThickness() override {
+        return phoneView ? BorderSize<int>{} : DocumentWindow::getBorderThickness();
+    }
+
+    // Run in the real application process, with an isolated, silent software window.
+    int checkDesktop() {
+        if (!isShowing() || !panel->isShowing() || !fresh || source.kind() != Sources::Off ||
+            panel->workspace().gpu || !phoneView || getWidth() * 16 != getHeight() * 9 ||
+            panel->getBounds() != getLocalBounds() || getWidth() > 360 || getWidth() <= 0)
+            return 21;
+        auto image = panel->createComponentSnapshot(panel->getLocalBounds());
+        if (!image.isValid() || image.getBounds() != getLocalBounds())
+            return 22;
+        int bright = 0;
+        for (int y = 0; y < image.getHeight(); y += 4)
+            for (int x = 0; x < image.getWidth(); x += 4)
+                if (image.getPixelAt(x, y).getBrightness() > .22f)
+                    ++bright;
+        if (bright < 10)
+            return 23;
+        const auto canvas = getBounds();
+        const auto escape = KeyPress(KeyPress::escapeKey);
+        if (!keyPressed(KeyPress('O', {}, 'o')) || !panel->isOrbitStage() || getBounds() != canvas ||
+            !keyPressed(escape) || panel->isOrbitStage() || !phoneView || getBounds() != canvas)
+            return 24;
+        if (!keyPressed(escape) || phoneView || getBounds() != regularBounds)
+            return 25;
+        if (!keyPressed(KeyPress('P', {}, 'p')) || !phoneView || getBounds() != canvas ||
+            !keyPressed(escape) || phoneView || getBounds() != regularBounds)
+            return 26;
+        std::printf("PASS Desktop software window, %dx%d portrait canvas, Orbit, Esc, P and restore\n",
+                    canvas.getWidth(), canvas.getHeight());
+        return 0;
+    }
+
   private:
-    struct SourceStart {
-#if JUCE_WINDOWS || JUCE_MAC
-        Sources::Kind kind = Sources::System;
-#else
-        Sources::Kind kind = Sources::Device;
-#endif
-        int channel = 1;
-        File file;
-    };
     Sources source;
     std::unique_ptr<Panel> panel;
     ComponentDragger mover;
     std::unique_ptr<FileChooser> chooser;
     File configFile;
-    bool fresh = false, phoneView = false;
+    bool fresh = false, phoneView = false, settingsProtected = false;
+    int phoneUnits = 0;
     juce::Rectangle<int> regularBounds;
     String regularWindowState, preOrbitState;
     int currentLayout = -1;
@@ -212,6 +230,7 @@ class MainWindow final : public DocumentWindow {
             }
         };
         c.togglePhoneView = [this] { togglePhoneView(); };
+        c.capture = [this](PopupMenu& menu) { captureMenu(menu); };
         c.reset = [this] { source.engine.restartMeasurement(); };
         c.sources = [this](PopupMenu& m) { sourceMenu(m); };
         c.window = [this](PopupMenu& m) { windowMenu(m); };
@@ -239,19 +258,46 @@ class MainWindow final : public DocumentWindow {
                 dock(-1);
         }
     }
+    Rectangle<int> phoneCanvas(int preference) const {
+        const auto& screens = Desktop::getInstance().getDisplays();
+        const auto* display = screens.getDisplayForRect(getBounds());
+        if (!display)
+            display = screens.getPrimaryDisplay();
+        if (!display)
+            return {};
+        const auto area = display->userArea.reduced(8);
+        const int units = portrait::canvasUnits(area.getWidth(), area.getHeight(), preference);
+        return area.withSizeKeepingCentre(units * portrait::unitsWide, units * portrait::unitsHigh);
+    }
+    void captureMenu(PopupMenu& menu) {
+        const auto rect = phoneCanvas(phoneUnits);
+        auto dimensions = [](int w, int h) { return String(w) + " x " + String(h); };
+        menu.addSectionHeader("Phone View   /   logical pixels");
+        menu.addItem("Fit display   " + dimensions(phoneCanvas(0).getWidth(), phoneCanvas(0).getHeight()),
+                     true, phoneUnits == 0, [this] { setPhoneSize(0); });
+        for (const int units : portrait::sizes) {
+            const int width = units * portrait::unitsWide;
+            const bool fits = phoneCanvas(units).getWidth() == width;
+            menu.addItem(dimensions(width, units * portrait::unitsHigh) + (fits ? "" : "   /   too large"),
+                         fits, phoneUnits == units, [this, units] { setPhoneSize(units); });
+        }
+        menu.addSeparator();
+        menu.addItem(phoneView ? "Exit Phone View    P" :
+                     "Open Phone View    " + dimensions(rect.getWidth(), rect.getHeight()) + "    P",
+                     !rect.isEmpty() || phoneView, false, [this] { togglePhoneView(); });
+    }
+    void setPhoneSize(int units) {
+        phoneUnits = units;
+        const auto canvas = phoneCanvas(units);
+        if (phoneView && !canvas.isEmpty())
+            setBounds(canvas);
+    }
     void togglePhoneView() {
         if (!panel)
             return;
         if (!phoneView) {
-            const auto& screens = Desktop::getInstance().getDisplays();
-            const auto* display = screens.getDisplayForRect(getBounds());
-            if (!display)
-                display = screens.getPrimaryDisplay();
-            if (!display)
-                return;
-            const auto fitArea = display->userArea.reduced(8);
-            const int units = portrait::fit(fitArea.getWidth(), fitArea.getHeight());
-            if (units < 1)
+            const auto canvas = phoneCanvas(phoneUnits);
+            if (canvas.isEmpty())
                 return;
             regularBounds = getBounds();
             regularWindowState = getWindowStateAsString();
@@ -267,7 +313,7 @@ class MainWindow final : public DocumentWindow {
             setResizable(false, false);
             setOpaque(true);
             setBackgroundColour(activePalette(panel->workspace()).back);
-            setBounds(fitArea.withSizeKeepingCentre(units * portrait::unitsWide, units * portrait::unitsHigh));
+            setBounds(canvas);
         } else {
             phoneView = false;
             setResizable(true, false);
@@ -301,10 +347,11 @@ class MainWindow final : public DocumentWindow {
         }
     }
     void sourceMenu(PopupMenu& m) {
-        auto change = [this](Sources::Kind k, int slot = 1) {
-            source.select(k, slot);
+        auto change = [this](Sources::Kind k, int slot = 1, String input = {}) {
+            source.select(k, slot, {}, input);
             panel->clearHistory();
         };
+        m.addItem("Turn input off", true, source.kind() == Sources::Off, [=] { change(Sources::Off); });
 #if JUCE_WINDOWS
         m.addItem("System output / WASAPI", true, source.kind() == Sources::System,
                   [=] { change(Sources::System); });
@@ -314,14 +361,22 @@ class MainWindow final : public DocumentWindow {
             change(Sources::System);
         });
 #endif
-        m.addItem("Default audio input", true, source.kind() == Sources::Device,
+        const bool device = source.kind() == Sources::Device;
+        m.addItem("Default audio input", true, device && source.device().isEmpty(),
                   [=] { change(Sources::Device); });
-        if (source.kind() == Sources::Device) {
-            PopupMenu inputs;
-            for (auto name : source.devices())
-                inputs.addItem(name, [this, name] { source.setDevice(name); });
-            m.addSubMenu("Input device", inputs);
+        PopupMenu inputs;
+        if (device && source.device().isNotEmpty()) {
+            const auto selected = source.device();
+            inputs.addItem("Retry " + selected, [=] { change(Sources::Device, 1, selected); });
+            inputs.addSeparator();
         }
+        const auto available = source.devices();
+        for (const auto& name : available)
+            inputs.addItem(name, Sources::hasExactInput(available, name), device && source.device() == name,
+                           [=] { change(Sources::Device, 1, name); });
+        if (available.isEmpty())
+            inputs.addSectionHeader("No inputs found");
+        m.addSubMenu("Input device", inputs);
         PopupMenu links;
         for (int i = 1; i <= 4; ++i)
             links.addItem("Link " + String::charToString(juce_wchar('A' + i - 1)), true,
@@ -342,14 +397,25 @@ class MainWindow final : public DocumentWindow {
                                      }
                                  });
         });
+        if (source.kind() == Sources::FileInput)
+            m.addItem("Restart / retry " + source.file().getFileName(), [this] {
+                source.select(Sources::FileInput, 1, source.file());
+                panel->clearHistory();
+            });
         m.addItem("Loop audio file", true, source.loop.load(), [this] {
             source.loop = !source.loop.load();
-            if (source.kind() == Sources::FileInput)
+            if (source.kind() == Sources::FileInput) {
                 source.select(Sources::FileInput, 1, source.file());
+                panel->clearHistory();
+            }
         });
     }
     void windowMenu(PopupMenu& m) {
         auto w = panel->workspace();
+        if (settingsProtected) {
+            m.addSectionHeader("Unknown settings preserved / saving paused");
+            m.addItem("Replace settings on exit", [this] { settingsProtected = false; });
+        }
         m.addItem("Always on top", true, w.top, [this, w]() mutable {
             w.top = !w.top;
             panel->apply(w);
@@ -398,13 +464,23 @@ class MainWindow final : public DocumentWindow {
 class SpectraApplication final : public JUCEApplication {
   public:
     const String getApplicationName() override { return "SPECTRA Desktop"; }
-    const String getApplicationVersion() override { return "0.7.0"; }
+    const String getApplicationVersion() override { return SPECTRA_VERSION; }
     bool moreThanOneInstanceAllowed() override { return true; }
     void initialise(const String& cmd) override {
         auto args = StringArray::fromTokens(cmd, true);
         for (auto& a : args)
             a = a.unquoted();
+        const bool check = args.contains("--check-desktop");
+        if (check)
+            args = StringArray{"--fresh", "--software", "--no-input", "--strip", "--phone-width", "360", "--phone"};
         window = std::make_unique<MainWindow>(args);
+        if (check) {
+            setApplicationReturnValue(20);
+            Timer::callAfterDelay(300, [this] {
+                setApplicationReturnValue(window->checkDesktop());
+                quit();
+            });
+        }
     }
     void shutdown() override { window.reset(); }
     void systemRequestedQuit() override { quit(); }

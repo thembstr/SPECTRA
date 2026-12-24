@@ -574,7 +574,27 @@ void Panel::mouseDrag(const MouseEvent& e) {
     if (e.getMouseDownY() < (phoneView ? getHeight() / 13 : 46) && control.move)
         control.move(e, false);
 }
+void Panel::openCaptureMenu() {
+    PopupMenu menu, sources;
+    const bool current = live && Time::getMillisecondCounterHiRes() - lastData <= 400.;
+    const bool silent = frame.peak[0] <= -95.f && frame.peak[1] <= -95.f;
+    menu.addSectionHeader(control.source ? control.source() : String("Input"));
+    menu.addSectionHeader(held ? "Display held" : !current ? "Waiting for data" :
+                          silent ? "Receiving silence" : "Signal present");
+    menu.addItem(held ? "Resume    Space" : "Hold    Space", [this] { toggleHold(); });
+    if (control.sources) {
+        control.sources(sources);
+        menu.addSubMenu("Audio source", sources);
+    }
+    control.capture(menu);
+    showMenu(std::move(menu), nullptr);
+}
 bool Panel::keyPressed(const KeyPress& k) {
+    if (control.capture && !k.getModifiers().isAnyModifierKeyDown() &&
+        (k.getKeyCode() == 'C' || k.getTextCharacter() == 'c')) {
+        openCaptureMenu();
+        return true;
+    }
     if (!k.getModifiers().isAnyModifierKeyDown()) {
         if (k.getKeyCode() == 'O' || k.getTextCharacter() == 'o' ||
             (stage && k.getKeyCode() == KeyPress::escapeKey)) {
@@ -1049,6 +1069,8 @@ void Panel::openSettings() {
     PopupMenu m, perf, presets, sources, window;
     m.addItem(stage ? "Exit Orbit   Esc" : "Orbit only   O", [this] { setOrbitStage(!stage); });
     m.addSubMenu("Orbit settings", orbitMenu());
+    if (control.capture)
+        m.addItem("Capture setup    C", [this] { openCaptureMenu(); });
     if (stage) {
         showMenu(std::move(m), nullptr);
         return;

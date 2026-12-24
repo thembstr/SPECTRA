@@ -37,17 +37,22 @@ void Sources::stop() {
     }
     receiver.select(0);
 }
-void Sources::select(Kind mode, int slotNumber, File file) {
+void Sources::select(Kind mode, int slotNumber, File file, String device) {
     stop();
     active = mode;
-    running = true;
+    selectedDevice = mode == Device ? device : String{};
+    currentFile = mode == FileInput ? file : File{};
     engine.begin(48000, 2);
+    if (mode == Off) {
+        statusText("Input off");
+        return;
+    }
+    running = true;
     if (mode == Plugin) {
         receiver.select(slotNumber);
         return;
     }
     if (mode == FileInput) {
-        currentFile = file;
         statusText("Opening file");
         thread = std::thread([this, file] { readFile(file); });
         return;
@@ -58,30 +63,33 @@ void Sources::select(Kind mode, int slotNumber, File file) {
         return;
     }
     statusText("Opening input");
-    auto error = manager.initialise(2, 0, nullptr, true);
-    if (error.isNotEmpty()) {
+    // A preferred-device wildcard may silently select a different microphone.
+    // Use an exact, input-only setup, including on the first open after launch.
+    AudioDeviceManager::AudioDeviceSetup setup;
+    if (selectedDevice.isNotEmpty()) {
+        if (!hasExactInput(devices(), selectedDevice)) {
+            statusText("Input missing / retry");
+            return;
+        }
+        setup.inputDeviceName = selectedDevice;
+    }
+    auto error = manager.initialise(2, 0, nullptr, false, {}, &setup);
+    auto* input = manager.getCurrentAudioDevice();
+    if (error.isNotEmpty() || !input || !input->isOpen() || input->getActiveInputChannels().isZero() ||
+        (selectedDevice.isNotEmpty() && manager.getAudioDeviceSetup().inputDeviceName != selectedDevice)) {
+        manager.closeAudioDevice();
         statusText("Input unavailable");
         return;
     }
     manager.addAudioCallback(this);
 }
 StringArray Sources::devices() {
+    manager.getAvailableDeviceTypes();
     if (auto* t = manager.getCurrentDeviceTypeObject()) {
         t->scanForDevices();
         return t->getDeviceNames(true);
     }
     return {};
-}
-void Sources::setDevice(const String& name) {
-    if (active != Device)
-        select(Device);
-    auto s = manager.getAudioDeviceSetup();
-    s.inputDeviceName = name;
-    s.useDefaultInputChannels = true;
-    s.outputDeviceName = {};
-    auto e = manager.setAudioDeviceSetup(s, true);
-    if (e.isNotEmpty())
-        statusText("Input unavailable");
 }
 void Sources::audioDeviceAboutToStart(AudioIODevice* device) {
     engine.begin(device->getCurrentSampleRate(), device->getActiveInputChannels().countNumberOfSetBits());

@@ -4,14 +4,17 @@
 namespace spectra {
 class Sources : private juce::AudioIODeviceCallback {
   public:
-    enum Kind { System, Device, FileInput, Plugin };
+    enum Kind { System, Device, FileInput, Plugin, Off };
     Sources();
     ~Sources() override;
-    void select(Kind, int linkSlot = 1, juce::File file = {});
+    void select(Kind, int linkSlot = 1, juce::File file = {}, juce::String device = {});
 #if JUCE_MAC
     static void requestMacSystemPermission();
 #endif
-    void setDevice(const juce::String&);
+    const juce::String& device() const { return selectedDevice; }
+    static bool hasExactInput(const juce::StringArray& names, const juce::String& name) {
+        return name.isNotEmpty() && std::count(names.begin(), names.end(), name) == 1;
+    }
     juce::StringArray devices();
     juce::String label() const;
     Kind kind() const { return active; }
@@ -32,6 +35,7 @@ class Sources : private juce::AudioIODeviceCallback {
     std::atomic<bool> running{false};
     std::thread thread;
     juce::File currentFile;
+    juce::String selectedDevice;
     void stop();
     void statusText(juce::String);
     void readFile(juce::File);

@@ -3,6 +3,7 @@
 #include <iostream>
 #include <functional>
 #include <cmath>
+#include <iterator>
 #include <memory>
 
 using namespace spectra;
@@ -57,8 +58,7 @@ static Frame telemetry(int n) {
     return f;
 }
 
-int main(int argc, char** argv) {
-    ScopedJuceInitialiser_GUI gui;
+int runGuiTest(int argc, char** argv) {
     if (argc != 2)
         return 2;
     const File destination(String::fromUTF8(argv[1]));
@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
                 std::cout << names[shot] << ": " << image.getWidth() << "x" << image.getHeight() << '\n';
             }
         }
-        if (failed || ++shot >= 4) {
+        if (failed || ++shot >= int(std::size(names))) {
             messages->stopDispatchLoop();
             return;
         }
@@ -134,5 +134,17 @@ int main(int argc, char** argv) {
     messages->runDispatchLoop();
     panel->setVisible(false);
     panel->removeFromDesktop();
-    return failed;
+    if (failed)
+        return failed;
+    if (shot != int(std::size(names))) {
+        std::cerr << "Message loop ended after " << shot << " of " << std::size(names) << " captures\n";
+        return 7;
+    }
+    for (const auto* name : names) {
+        if (!ImageFileFormat::loadFrom(destination.getChildFile(name)).isValid()) {
+            std::cerr << "Could not read back " << name << '\n';
+            return 8;
+        }
+    }
+    return 0;
 }

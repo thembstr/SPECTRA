@@ -9,9 +9,17 @@ struct Slot {
 
 inline constexpr int unitsWide = 9, unitsHigh = 16;
 
+// Preferred window widths 360, 540, 720 or 1080 in JUCE logical pixels. Zero fits the display.
+inline constexpr std::array<int, 4> sizes{40, 60, 80, 120};
+
 // Always use whole 9x16 units, so a capture never needs a corrective crop.
 inline constexpr int fit(int width, int height) {
     return std::max(0, std::min(width / unitsWide, height / unitsHigh));
+}
+
+inline constexpr int canvasUnits(int width, int height, int preferred) {
+    const auto available = fit(width, height);
+    return preferred > 0 ? std::min(available, preferred) : available;
 }
 
 // Intentional short-form layout instead of squeezing the 8-tile workstation
