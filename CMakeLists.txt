@@ -128,6 +128,8 @@ target_sources(SpectraDesktop PRIVATE src/app/Main.cpp src/app/Sources.cpp)
 target_link_libraries(SpectraDesktop PRIVATE spectra_ui)
 target_compile_definitions(SpectraDesktop PRIVATE SPECTRA_VERSION="${PROJECT_VERSION}")
 if(BUILD_TESTING)
+    add_test(NAME mac_snapshot_guard COMMAND "${CMAKE_COMMAND}"
+        "-DSOURCE=${juce_source}/modules/juce_gui_basics/native" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/MacGuardTest.cmake")
     add_executable(spectra_session_test tests/DesktopSessionTest.cpp)
     target_link_libraries(spectra_session_test PRIVATE spectra_ui)
     add_test(NAME desktop_session COMMAND spectra_session_test)

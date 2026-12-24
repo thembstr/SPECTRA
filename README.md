@@ -90,6 +90,10 @@ The package includes an original 15-second electronic study, `Samples/Afterlight
 
 The plugin declares zero latency. Its processing callback reads the input buffers and leaves the host’s samples intact. The desktop input capture opens no playback stream.
 
+## Capture setup and startup recovery
+
+Press **C** in Desktop, Phone View or Orbit to check the signal, switch inputs and choose a portrait size. **P** opens the canvas. Use **Audio source → Input device** to remember an exact input, or **Turn input off** to stop capture. Run `--check-desktop` for a silent launch and window test. See the [candidate checklist](docs/PLATFORM-CHECKLIST.md) for settings recovery, limitations and package checks.
+
 ## Mac setup and recording
 
 Build the native arm64 package with the instructions below. This release includes macOS source only. Open **SPECTRA Desktop.app**. If you want system or DAW audio, click the source button and choose **System output (screen/audio permission)**. macOS may ask to allow SPECTRA under **System Settings → Privacy & Security → Screen & System Audio Recording**; reopen the app if prompted. SPECTRA analyzes the system audio but does not save recordings or process display images. You can select **Open audio file** instead without system capture permission, or feed measurements from a SPECTRA VST3 insert through Link A.

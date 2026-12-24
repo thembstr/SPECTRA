@@ -1,6 +1,7 @@
 """Package an existing Windows Release build, including diagnostics and their hashes."""
 import argparse
 import hashlib
+import os
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
@@ -75,3 +76,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path, help="destination .zip")
     opts = parser.parse_args()
     package(opts.build.resolve(), opts.output.resolve())
+    if os.name == "nt":
+        # Run from the extracted package, including paths containing spaces.
+        from VerifyWindows import smoke_test
+        smoke_test(opts.output.resolve())

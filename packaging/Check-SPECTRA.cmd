@@ -2,6 +2,8 @@
 setlocal
 pushd "%~dp0"
 if errorlevel 1 exit /b 1
+"SPECTRA Desktop.exe" --check-desktop
+if errorlevel 1 goto failed
 checks\spectra_tests.exe
 if errorlevel 1 goto failed
 checks\spectra_live_test.exe
