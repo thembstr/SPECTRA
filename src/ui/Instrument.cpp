@@ -38,28 +38,26 @@ static String pitchLabel(double hz, bool cents) {
         label += (pitch->cents >= 0 ? " +" : " ") + String(pitch->cents) + " ct";
     return label;
 }
-Palette activePalette(const Workspace& ws) {
-    auto p = palette(ws.theme);
-    if (ws.accent == 1)
-        std::swap(p.cyan, p.ice);
-    if (ws.accent == 2)
-        std::swap(p.cyan, p.violet);
-    if (ws.accent == 3)
-        std::swap(p.cyan, p.amber);
-    return p;
+static Colour rainbow(const Palette& p, float t) {
+    t = clamp01(t);
+    if (t < .34f)
+        return p.cyan.interpolatedWith(p.ice, t / .34f);
+    if (t < .68f)
+        return p.ice.interpolatedWith(p.violet, (t - .34f) / .34f);
+    return p.violet.interpolatedWith(p.flare, (t - .68f) / .32f);
 }
 static Colour heat(float v, float freq, const Palette& p) {
+    // Pitch selects a hue, intensity sets lightness. Leave a dark floor so
+    // low-level harmonics read separately from the strongest partials.
     v = clamp01(v);
-    // Keep the bass violet, the midrange glacial blue and upper harmonics mint.
-    auto low = freq < .55f ? p.violet.interpolatedWith(p.ice, clamp01((freq - .1f) * 2.22f))
-                           : p.ice.interpolatedWith(p.cyan, clamp01((freq - .55f) * 2.7f));
+    auto hue = rainbow(p, 1 - freq);
     if (v < .12f)
-        return p.back.interpolatedWith(p.panel, v * 5);
-    if (v < .55f)
-        return p.panel.interpolatedWith(low, (v - .12f) * 1.42f);
-    if (v < .82f)
-        return p.panel.interpolatedWith(low, .61f + (v - .55f) * 1.44f);
-    return low.interpolatedWith(p.ink, (v - .82f) * 4.85f);
+        return p.back.interpolatedWith(p.panel, v / .12f);
+    if (v < .72f) {
+        float k = (v - .12f) / .60f;
+        return p.panel.interpolatedWith(hue, k * (.42f + .58f * k));
+    }
+    return hue.interpolatedWith(p.ink, (v - .72f) * 3.3f);
 }
 void VisualHistory::clear() {
     head = count = 0;
@@ -112,6 +110,7 @@ void VisualHistory::update(const std::vector<HistoryLine>& rows, const Workspace
     if (needsColour(w)) {
         colourTheme = w.theme;
         colourAccent = w.accent;
+        colourRamp = w.ring.colour;
         levels = w.waterBins;
         floor = w.waterFloor;
         waterfall = Image(Image::RGB, length, levels, true);
@@ -215,6 +214,66 @@ static void note(Graphics& g, Box b, String l, String r, const Palette& p) {
     textLine(g, r, b.withTrimmedLeft(b.getWidth() * .42f), 10.5f, p.dim, false, Justification::centredRight,
              true);
 }
+// The same glyphs are used at every size, independent of the audio data.
+static void glyph(Graphics& g, int id, Box header, const Palette& p) {
+    const float x = header.getX(), y = header.getCentreY();
+    Path symbol;
+    switch (id) {
+    case SpectrumView:
+        for (int i = 0; i < 5; ++i) {
+            constexpr float h[]{3, 7, 10, 5, 2};
+            symbol.startNewSubPath(i * 2.8f, 5);
+            symbol.lineTo(i * 2.8f, 5 - h[i]);
+        }
+        break;
+    case Scope:
+        symbol.startNewSubPath(0, 0);
+        symbol.cubicTo(2, -12, 4, 12, 6, 0);
+        symbol.cubicTo(8, -12, 10, 12, 12, 0);
+        break;
+    case Field:
+        symbol.addEllipse(1, -5, 10, 10);
+        symbol.addEllipse(-1, -2, 14, 4);
+        symbol.applyTransform(AffineTransform::rotation(-.54f, 6, 0));
+        break;
+    case Loudness:
+        for (int i = 0; i < 3; ++i) {
+            symbol.startNewSubPath(0, i * 4.f - 4);
+            symbol.lineTo(i == 1 ? 12.f : 8.f - i * 1.5f, i * 4.f - 4);
+        }
+        break;
+    case Waterfall:
+        for (int i = 0; i < 5; ++i) {
+            symbol.startNewSubPath(0, i * 2.5f - 5);
+            symbol.lineTo(i % 2 == 0 ? 12.f : 7.f, i * 2.5f - 5);
+        }
+        break;
+    case VU:
+        symbol.startNewSubPath(0, 2);
+        symbol.cubicTo(0, -6, 12, -6, 12, 2);
+        symbol.startNewSubPath(6, 3);
+        symbol.lineTo(9, -1);
+        break;
+    case Sub:
+        for (float sign : {-1.f, 1.f}) {
+            symbol.startNewSubPath(0, sign * 4.f);
+            symbol.quadraticTo(6, sign * -1.f, 12, sign * 4.f);
+        }
+        break;
+    case Transient:
+        symbol.startNewSubPath(0, 0);
+        symbol.lineTo(3, 0);
+        symbol.lineTo(5, -5);
+        symbol.lineTo(7, 5);
+        symbol.lineTo(9, 0);
+        symbol.lineTo(12, 0);
+    }
+    auto fill = ColourGradient(p.cyan, x, y, p.flare, x + 13, y, false);
+    fill.addColour(.56, p.violet);
+    g.setGradientFill(fill);
+    g.strokePath(symbol, PathStrokeType(1.38f, PathStrokeType::curved, PathStrokeType::rounded),
+                 AffineTransform::translation(x, y));
+}
 void Instrument::paint(Graphics& g) {
     auto p = activePalette(ws);
     if (id == Field && stage) {
@@ -232,16 +291,18 @@ void Instrument::paint(Graphics& g) {
     Colour accent = (id == Scope || id == VU || id == Sub) ? p.ice
                     : (id == Field || id == Waterfall)     ? p.violet
                                                            : p.cyan;
-    line(g, header.getX(), header.getCentreY() - 4, header.getX(), header.getCentreY() + 4, accent, 2);
     const bool orbiting = id == Field && ws.orbitView;
-    caption(g, orbiting ? "Orbit" : moduleNames[id], header.withTrimmedLeft(7).withTrimmedRight(6), p.ink,
-            getWidth() < 138 ? 9.3f : 11.f);
+    const bool compact = getWidth() < 134;
+    if (!compact)
+        glyph(g, id, header, p);
+    caption(g, orbiting ? "Orbit" : moduleNames[id],
+            header.withTrimmedLeft(compact ? 0.f : 20.f).withTrimmedRight(4), p.ink, compact ? 9.3f : 11.5f);
     if (orbiting && header.getWidth() > 144) {
         const String value = ws.ring.sensitivity == 0 ? "RING"
                                                       : (ws.ring.sensitivity > 0 ? "+" : "") +
                                                             String(ws.ring.sensitivity, 0) + " dB";
-        textLine(g, value, header.withTrimmedRight(22).withTrimmedLeft(65), 10, p.violet, false,
-                 Justification::centredRight, true);
+        textLine(g, value, header.withTrimmedRight(13).withTrimmedLeft(65), 10,
+                 p.violet.interpolatedWith(p.ink, .32f), false, Justification::centredRight, true);
     }
     if (id == Scope || (id == Field && !orbiting)) {
         const bool field = id == Field;
@@ -257,24 +318,22 @@ void Instrument::paint(Graphics& g) {
         }
         if (header.getWidth() > 187) {
             const String reading = (automatic ? "AUTO " : "") + String(drawGain, drawGain < 1 ? 2 : 1) + "x";
-            textLine(g, reading, header.withTrimmedRight(22).withTrimmedLeft(101), 10,
-                     automatic ? accent : p.dim, false, Justification::centredRight, true);
+            textLine(g, reading, header.withTrimmedRight(13).withTrimmedLeft(114), 10,
+                     automatic ? accent.interpolatedWith(p.ink, .38f) : p.dim, false,
+                     Justification::centredRight, true);
         }
     }
     if (id == SpectrumView && reference.matches(f) && header.getWidth() > 160 && !recording)
-        textLine(g, "REF", header.withTrimmedRight(22), 10, p.amber, true, Justification::centredRight, true);
+        textLine(g, "REF", header.withTrimmedRight(13), 10, p.amber, true, Justification::centredRight, true);
     if (id == Loudness && (f.maxTruePeak >= 0 || f.clips) && header.getWidth() > 155) {
         auto badge = header.withTrimmedLeft(header.getWidth() - 78).withTrimmedRight(16);
         caption(g, f.clips ? "CLIP" : "TP OVER", badge, p.amber, 9);
     }
-    if (header.getWidth() > 80) {
-        // Recessed, knurled grip at the draggable edge of each faceplate.
-        for (int i = 0; i < 4; ++i) {
-            const float xx = header.getRight() - 13.f + i * 3.2f, yy = header.getCentreY();
-            line(g, xx - 1, yy + 2.4f, xx + 1, yy - 2.4f, p.back.withAlpha(.88f), 1.5f);
-            line(g, xx, yy + 2.4f, xx + 2, yy - 2.4f, p.dim.withAlpha(.31f), .7f);
+    if (header.getWidth() > 130 && isMouseOver() && !recording)
+        for (int i = 0; i < 3; ++i) {
+            g.setColour(accent.withAlpha(.7f));
+            g.fillEllipse(header.getRight() - 5.f, header.getCentreY() + i * 4.f - 5.f, 2, 2);
         }
-    }
     if (b.getHeight() < 24 || b.getWidth() < 25)
         return;
     Graphics::ScopedSaveState save(g);
@@ -345,18 +404,12 @@ void Instrument::spectrum(Graphics& g, Box b, const Palette& p) {
         int(std::distance(f.spectrum.begin(), std::max_element(f.spectrum.begin(), f.spectrum.end())));
     const float maxDb = f.spectrum[maxBand];
     const bool liveTrace = maxDb > -83.f;
-    const auto tintAt = [&](float t) {
-        if (t < .47f)
-            return p.cyan.interpolatedWith(p.ice, t / .47f);
-        if (t < .76f)
-            return p.ice.interpolatedWith(p.violet, (t - .47f) / .29f);
-        return p.violet.interpolatedWith(p.amber, (t - .76f) / .24f * .55f);
-    };
+    const auto tintAt = [&](float t) { return rainbow(p, t); };
     auto colorize = [&](float opacity, float white = 0.f) {
         auto ink = [&](float t) { return tintAt(t).interpolatedWith(p.ink, white).withAlpha(opacity); };
         ColourGradient gradient(ink(0), b.getX(), 0, ink(1), b.getRight(), 0, false);
-        gradient.addColour(.47, ink(.47f));
-        gradient.addColour(.76, ink(.76f));
+        gradient.addColour(.34, ink(.34f));
+        gradient.addColour(.68, ink(.68f));
         return gradient;
     };
     for (int i = 0; i < bands; ++i) {
@@ -376,7 +429,7 @@ void Instrument::spectrum(Graphics& g, Box b, const Palette& p) {
     if (aurora && liveTrace) {
         // Layered curtains stay below the measured edge. A narrow rim at
         // the crest gives depth without changing the graph's height or shape.
-        g.setGradientFill(colorize(.095f));
+        g.setGradientFill(colorize(.082f + .10f * ws.bassLight * f.bassShare));
         g.fillPath(fill);
         auto ribbon = [&](float fraction, float opacity) {
             Path rim = curve;
@@ -389,16 +442,17 @@ void Instrument::spectrum(Graphics& g, Box b, const Palette& p) {
             g.setGradientFill(colorize(opacity));
             g.fillPath(rim);
         };
-        ribbon(.68f, .13f);
+        ribbon(.68f, .088f);
         if (!showcase && span >= 145)
             ribbon(.18f, .22f);
         if (showcase) {
-            ribbon(.34f, .18f);
-            ribbon(.12f, .20f);
+            ribbon(.38f, .14f);
+            ribbon(.16f, .19f);
+            ribbon(.055f, .29f);
             // One ray per display column group; its length is purely a
             // fraction of the plotted level, never an invented frequency.
             const int rays = std::clamp(int(span / 5), 24, 114);
-            const float time = float(std::fmod(f.position / std::max(1., f.rate), 300.));
+            const float detail = ws.detail * clamp01(f.hf * 30.f);
             for (int j = 1; j < rays; ++j) {
                 const float t = float(j) / rays;
                 const float at = t * (bands - 1);
@@ -407,10 +461,10 @@ void Instrument::spectrum(Graphics& g, Box b, const Palette& p) {
                 const float reach = floorY - y;
                 if (reach < 3)
                     continue;
-                const float ripple = .5f + .5f * std::sin(t * 30.f - time * 2.8f);
+                const float ripple = clamp01((f.rawSpectrum[i] + 84.f) / 71.f);
                 const float x = b.getX() + t * span;
                 line(g, x, y + 1, x, y + reach * (.44f + ripple * .41f),
-                     tintAt(t).withAlpha(.10f + .15f * ripple), .65f);
+                     tintAt(t).withAlpha(.11f + .26f * ripple + detail * .18f), .78f);
             }
         }
     } else if (!aurora) {
@@ -536,7 +590,7 @@ void Instrument::spectrum(Graphics& g, Box b, const Palette& p) {
 void Instrument::scope(Graphics& g, Box b, const Palette& p) {
     auto foot = b.removeFromBottom(15);
     b.reduce(0, 2);
-    g.setColour(p.back.withAlpha(ws.opacity));
+    g.setColour(p.back.withAlpha(ws.opacity * .22f));
     g.fillRect(b);
     Surface::glass(g, b, p, ws.finish * ws.opacity);
     grid(g, b, p, 6, 4);
@@ -567,7 +621,7 @@ void Instrument::scope(Graphics& g, Box b, const Palette& p) {
         Trace mid;
         for (int i = 0; i < traceSize; ++i)
             mid[i] = .5f * (f.waveL[i] + f.waveR[i]);
-        draw(mid, 0, p.ice);
+        draw(mid, 0, p.ice.interpolatedWith(p.ink, .32f));
     } else {
         if ((overlay && !mono) || split || ws.scopeView == trace::RightOnly)
             draw(f.waveR, 1, p.violet);
@@ -596,7 +650,7 @@ void Instrument::field(Graphics& g, Box b, const Palette& p) {
             orbitScene = std::make_unique<orbit::Renderer>();
         orbitScene->draw(g, *this, b, f, ws.ring, ws.glow, coarse, false, ws.opacity);
     } else {
-        g.setColour(p.back.withAlpha(ws.opacity));
+        g.setColour(p.back.withAlpha(ws.opacity * .22f));
         g.fillRect(b);
         Surface::glass(g, b, p, ws.finish * ws.opacity);
         g.setColour(p.grid.withAlpha(.85f));
@@ -770,9 +824,9 @@ void Instrument::loudnessView(Graphics& g, Box b, const Palette& p) {
         int steps = std::clamp(int(h / 4), 6, 44);
         for (int j = 0; j < steps; ++j) {
             float db = -60 + 60.f * (j + .4f) / steps;
-            auto col = db >= -3 ? p.amber : db >= -12 ? p.ice : p.cyan;
+            auto col = db >= -3 ? p.amber : rainbow(p, clamp01((db + 60) / 59));
             g.setColour(f.peak[c] >= db ? col : p.grid);
-            g.fillRect(x - 3, wy + h - (j + 1) * h / steps, 6.f, std::max(1.f, h / steps - 1));
+            g.fillRect(x - 3.6f, wy + h - (j + 1) * h / steps, 7.2f, std::max(1.f, h / steps - 1));
         }
         if (ws.peakHold && f.held[c] > -60)
             line(g, x - 4, wy + h * (1 - clamp01((f.held[c] + 60) / 60)), x + 4,
@@ -806,10 +860,11 @@ void Instrument::loudnessView(Graphics& g, Box b, const Palette& p) {
         line(g, rect.getX(), rect.getY(), rect.getRight(), rect.getY(), p.grid, .65f);
         textLine(g, label, rect.withWidth(rect.getWidth() * .45f), std::min(large ? 13.f : 10.5f, row), p.dim,
                  true);
-        textLine(g, value, rect.withTrimmedLeft(rect.getWidth() * .43f),
-                 std::min(large ? 19.f : 13.5f, row + 1),
-                 label.startsWith("TP") && f.maxTruePeak >= 0 ? p.amber : p.ice, false,
-                 Justification::centredRight, true);
+        textLine(
+            g, value, rect.withTrimmedLeft(rect.getWidth() * .43f), std::min(large ? 19.f : 13.5f, row + 1),
+            label.startsWith("TP") && f.maxTruePeak >= 0 ? p.amber
+                                                         : rainbow(p, .16f * i).interpolatedWith(p.ink, .44f),
+            false, Justification::centredRight, true);
     }
     if (wide && b.getHeight() >= 24 && f.integrated > -115) {
         const float diff = f.integrated - ws.loudnessTarget;
@@ -878,10 +933,12 @@ void Instrument::vu(Graphics& g, Box b, const Palette& p) {
     const auto faceColour = brass ? Colour(0xffcabb9b) : p.back.interpolatedWith(p.panel, .50f);
     const auto tick = brass ? Colour(0xff463729) : p.dim;
     const auto red = brass ? Colour(0xffa04129) : p.amber;
-    g.setColour(faceColour.withAlpha(brass ? .98f : .65f));
+    g.setColour(faceColour.withAlpha(brass ? .98f : .16f));
     g.fillRoundedRectangle(b, 3);
-    g.setColour(p.border);
-    g.drawRoundedRectangle(b, 3, .65f);
+    if (brass) {
+        g.setColour(p.border);
+        g.drawRoundedRectangle(b, 3, .65f);
+    }
     const float rx = b.getWidth() * .555f, ry = b.getHeight() * .92f, cx = b.getCentreX(),
                 cy = b.getBottom() - 4;
     const float level = std::max(f.vu[0], f.vu[1]), value = amplitudeDb(level) - ws.cal;
@@ -899,11 +956,28 @@ void Instrument::vu(Graphics& g, Box b, const Palette& p) {
             else
                 path.startNewSubPath(q);
         }
-        g.setColour(col);
-        g.strokePath(path, PathStrokeType(thick));
+        if (!brass && r > .96f) {
+            ColourGradient band(p.cyan, b.getX(), cy, p.flare, b.getRight(), cy, false);
+            band.addColour(.34, p.ice);
+            band.addColour(.7, p.violet);
+            band.multiplyOpacity(col.getFloatAlpha());
+            g.setGradientFill(band);
+        } else
+            g.setColour(col);
+        g.strokePath(path, PathStrokeType(thick, PathStrokeType::curved, PathStrokeType::rounded));
     };
-    arc(-1.04f, 1.04f, .95f, tick.withAlpha(.43f), .85f);
-    arc(angle(0), 1.04f, .95f, red.withAlpha(.85f), 2.7f);
+    if (brass) {
+        arc(-1.04f, 1.04f, .95f, tick.withAlpha(.43f), .85f);
+        arc(angle(0), 1.04f, .95f, red.withAlpha(.85f), 2.7f);
+    } else {
+        const float end = angle(value);
+        arc(-1.04f, 1.04f, .982f, tick.withAlpha(.22f), 2.4f);
+        if (end > -1.039f) {
+            if (ws.glow > .01f && !coarse)
+                arc(-1.04f, end, .982f, tick.withAlpha(ws.glow * .5f), 8.f);
+            arc(-1.04f, end, .982f, tick, 2.6f);
+        }
+    }
     for (int i = -int(ws.vuRange); i <= 3; ++i) {
         if (i < -10 && i % 5 != 0)
             continue;
@@ -922,8 +996,14 @@ void Instrument::vu(Graphics& g, Box b, const Palette& p) {
                  tick.withAlpha(.8f), true, Justification::centred);
     auto n = pt(angle(value), .92f);
     line(g, cx + 1, cy + 1, n.x + 1, n.y + 1, Colours::black.withAlpha(.42f), 2.4f);
-    line(g, cx, cy, n.x, n.y, red, 1.75f);
-    g.setColour(tick);
+    const auto needle = brass ? red : rainbow(p, (angle(value) + 1.04f) / 2.08f);
+    if (!brass) {
+        line(g, cx, cy, n.x, n.y, needle.withAlpha(.65f * ws.glow), 4.6f);
+        g.setColour(needle.withAlpha(.23f));
+        g.fillEllipse(cx - 6, cy - 6, 12, 12);
+    }
+    line(g, cx, cy, n.x, n.y, brass ? red : needle.interpolatedWith(p.ink, .55f), 1.7f);
+    g.setColour(brass ? tick : needle);
     g.fillEllipse(cx - 3.5f, cy - 3.5f, 7, 7);
     g.setColour(faceColour);
     g.fillEllipse(cx - 1.3f, cy - 1.3f, 2.6f, 2.6f);
@@ -977,12 +1057,12 @@ void Instrument::bass(Graphics& g, Box b, const Palette& p) {
     for (int i = 0; i < 5; ++i) {
         float x = b.getX() + i * sw, hh = b.getHeight() * std::sqrt(clamp01(f.bassDistribution[i]));
         auto rect = Box(x + 1, b.getY() + 2, std::max(1.f, sw - 3), std::max(1.f, b.getHeight() - 2));
-        g.setColour(p.grid.withAlpha(.63f));
+        g.setColour(p.grid.withAlpha(.37f));
         g.fillRect(rect);
         if (hh > .2f) {
-            const auto colour = p.cyan.interpolatedWith(p.violet, i * .24f);
+            const auto colour = rainbow(p, i * .25f);
             auto active = rect.withHeight(std::min(rect.getHeight(), hh)).withBottomY(b.getBottom());
-            g.setGradientFill(ColourGradient(colour.withAlpha(.85f), active.getTopLeft(),
+            g.setGradientFill(ColourGradient(colour.withAlpha(.91f), active.getTopLeft(),
                                              colour.withAlpha(.14f), active.getBottomLeft(), false));
             g.fillRect(active);
             line(g, active.getX(), active.getY(), active.getRight(), active.getY(),
@@ -1027,12 +1107,23 @@ void Instrument::transients(Graphics& g, Box b, const Palette& p) {
         area.lineTo(b.getRight(), b.getBottom());
         area.lineTo(b.getRight() - (n - 1) * b.getWidth() / 179, b.getBottom());
         area.closeSubPath();
-        g.setGradientFill(ColourGradient(p.ice.withAlpha(.29f), b.getTopLeft(), p.ice.withAlpha(.02f),
+        g.setGradientFill(ColourGradient(p.cyan.withAlpha(.50f), b.getTopLeft(), p.ice.withAlpha(.035f),
                                          b.getBottomLeft(), false));
         g.fillPath(area);
     }
-    stroke(g, sustain, p.ice.withAlpha(.85f), 1, 0);
-    stroke(g, edge, p.violet, 1.35f, ws.pulse * f.onset);
+    stroke(g, sustain, p.cyan.withAlpha(.87f), 1.1f, 0);
+    if (n > 1) {
+        Path veil = edge;
+        veil.lineTo(b.getRight(), b.getBottom());
+        veil.lineTo(b.getRight() - (n - 1) * b.getWidth() / 179, b.getBottom());
+        veil.closeSubPath();
+        g.setGradientFill(ColourGradient(p.flare.withAlpha(.46f + ws.pulse * f.onset * .26f), b.getTopLeft(),
+                                         p.violet.withAlpha(.04f), b.getBottomLeft(), false));
+        g.fillPath(veil);
+        g.setGradientFill(ColourGradient(p.flare.interpolatedWith(p.ink, .45f), b.getTopLeft(), p.violet,
+                                         b.getBottomLeft(), false));
+        g.strokePath(edge, PathStrokeType(1.4f, PathStrokeType::curved, PathStrokeType::rounded));
+    }
     note(g, foot, b.getWidth() > 175 ? "BED / ONSET" : "-3 s",
          f.lastOnsetSeconds >= 0 ? String(int(f.lastOnsetSeconds * 1000)) + " ms" : "ONSET", p);
 }

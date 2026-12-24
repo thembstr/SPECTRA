@@ -30,10 +30,13 @@ class MainWindow final : public DocumentWindow {
             initial.layout = 1;
         if (has("--column"))
             initial.layout = 2;
+        if (has("--fps"))
+            initial.fps = boundFps(arg("--fps").getIntValue());
         if (has("--software"))
             initial.gpu = false;
         for (int i = 0; i < 5; ++i)
-            if (arg("--theme").equalsIgnoreCase(themeNames[i]))
+            if (arg("--theme").equalsIgnoreCase(themeNames[i]) ||
+                (i == 0 && arg("--theme").equalsIgnoreCase("Cybernetic")))
                 initial.chooseTheme(i);
         source.loop = has("--loop") || (persisted && persisted->getBoolAttribute("fileLoop", false));
         SourceStart selection;
@@ -187,7 +190,7 @@ class MainWindow final : public DocumentWindow {
         c.source = [this] { return source.label(); };
         c.feed = [this]() -> FrameStore& { return source.feed(); };
         c.changed = [this](const Workspace& w) {
-            source.engine.configure(w.dsp);
+            source.engine.configure(w.dsp, w.fps);
             if (panel)
                 configure(w);
         };
@@ -395,7 +398,7 @@ class MainWindow final : public DocumentWindow {
 class SpectraApplication final : public JUCEApplication {
   public:
     const String getApplicationName() override { return "SPECTRA Desktop"; }
-    const String getApplicationVersion() override { return "0.6.0"; }
+    const String getApplicationVersion() override { return "0.7.0"; }
     bool moreThanOneInstanceAllowed() override { return true; }
     void initialise(const String& cmd) override {
         auto args = StringArray::fromTokens(cmd, true);

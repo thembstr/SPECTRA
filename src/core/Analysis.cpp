@@ -14,6 +14,8 @@ void Analysis::reset(double rate, int chan) {
     f.channels = std::clamp(chan, 1, 2);
     hop = std::max(1, int(std::round(sr / 60)));
     until = hop;
+    preview = false;
+    schedulePreview();
     left.assign(std::max(32768, int(sr * 0.5) + 16), 0);
     right = left;
     write = 0;
@@ -71,6 +73,16 @@ void Analysis::configure(Options o) {
         lastBin[i] = std::clamp(int(std::floor(bin * std::exp2(0.5 * width))), 0, cfg.fft / 2);
     }
 }
+void Analysis::setLiveRate(int fps) {
+    slices = (boundFps(fps) + 59) / 60;
+    schedulePreview();
+}
+void Analysis::schedulePreview() {
+    nextSlice = 1;
+    while (nextSlice < slices && hop * nextSlice / slices <= hop - until)
+        ++nextSlice;
+    previewAt = hop - hop * nextSlice / slices;
+}
 void Analysis::transport(double bpm, double beat) {
     tempo = (std::isfinite(bpm) && bpm >= 20 && bpm <= 400) ? bpm : 0;
     ppq = std::isfinite(beat) ? beat : -1;
@@ -116,9 +128,22 @@ bool Analysis::push(float l, float r) {
     }
     if (ppq >= 0 && tempo > 0)
         ppq += tempo / (60 * sr);
-    if (--until)
+    preview = false;
+    if (--until) {
+        if (until == previewAt) {
+            previewAt = hop - hop * (++nextSlice) / slices;
+            meters.publish(f, false);
+            traces();
+            f.bassFast = float(lfFast);
+            f.bassBed = float(lfBed);
+            f.onset = onsetPeak;
+            f.sustain = float(bed);
+            preview = true;
+        }
         return false;
+    }
     until = hop;
+    schedulePreview();
     for (int c = 0; c < 2; ++c) {
         hp[c].flushTinyState();
         lp[c].flushTinyState();

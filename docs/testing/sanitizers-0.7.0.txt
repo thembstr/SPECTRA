@@ -1,0 +1,30 @@
+Internal ctest changing into directory: build/ubsan
+Test project build/ubsan
+      Start  3: ffmpeg_reference
+      Start  5: dsp_calibration
+ 1/12 Test  #5: dsp_calibration ..................   Passed    2.46 sec
+      Start 10: dsp_gate
+ 2/12 Test #10: dsp_gate .........................   Passed    1.01 sec
+      Start 11: dsp_transients
+ 3/12 Test  #3: ffmpeg_reference .................   Passed    3.57 sec
+      Start  6: dsp_spectrum
+ 4/12 Test  #6: dsp_spectrum .....................   Passed    0.61 sec
+      Start  8: dsp_stereo
+ 5/12 Test #11: dsp_transients ...................   Passed    0.76 sec
+      Start  4: dsp_silence
+ 6/12 Test  #4: dsp_silence ......................   Passed    0.27 sec
+      Start  2: orbit_motion
+ 7/12 Test  #8: dsp_stereo .......................   Passed    0.74 sec
+      Start  9: dsp_intersample
+ 8/12 Test  #9: dsp_intersample ..................   Passed    0.15 sec
+      Start 12: dsp_queue
+ 9/12 Test #12: dsp_queue ........................   Passed    0.02 sec
+      Start  7: dsp_packed
+10/12 Test  #7: dsp_packed .......................   Passed    0.05 sec
+      Start  1: live_sync
+11/12 Test  #2: orbit_motion .....................   Passed    1.07 sec
+12/12 Test  #1: live_sync ........................   Passed    0.91 sec
+
+100% tests passed, 0 tests failed out of 12
+
+Total Test time (real) =   6.06 sec

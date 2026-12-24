@@ -1,4 +1,5 @@
 #include "Sources.h"
+#include "core/Deadline.h"
 #if JUCE_WINDOWS
 #include <windows.h>
 #include <mmdeviceapi.h>
@@ -108,11 +109,13 @@ void Sources::readFile(File file) {
     double sr = reader->sampleRate;
     engine.begin(sr, chans);
     statusText(file.getFileName());
-    AudioBuffer<float> buffer(chans, 512);
+    const int quantum = std::clamp(int(sr / 375), 32, 512);
+    AudioBuffer<float> buffer(chans, quantum);
     int64 pos = 0;
+    Deadline clock;
     auto next = std::chrono::steady_clock::now();
     while (running) {
-        int n = int(std::min<int64>(512, reader->lengthInSamples - pos));
+        int n = int(std::min<int64>(quantum, reader->lengthInSamples - pos));
         if (!reader->read(&buffer, 0, n, pos, true, chans > 1)) {
             statusText("Audio file read error");
             return;
@@ -127,7 +130,7 @@ void Sources::readFile(File file) {
             pos = 0;
         }
         next += std::chrono::nanoseconds(int64(1.e9 * n / sr));
-        std::this_thread::sleep_until(next);
+        clock.waitUntil(next);
     }
 }
 #if JUCE_WINDOWS

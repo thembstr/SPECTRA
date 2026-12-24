@@ -6,17 +6,18 @@ namespace spectra {
 enum Module { SpectrumView, Scope, Field, Loudness, Waterfall, VU, Sub, Transient, ModuleCount };
 inline const char* const moduleNames[] = {"Spectrum",    "Oscilloscope", "Stereo field", "Loudness",
                                           "Spectrogram", "Analog VU",    "Sub-bass",     "Transients"};
-inline const char* const themeNames[] = {"Cybernetic", "Laboratory", "Analog", "Void", "Reactive"};
+inline const char* const themeNames[] = {"Orbit", "Laboratory", "Analog", "Void", "Reactive"};
 inline const char* const layoutNames[] = {"Studio", "Strip", "Column"};
 struct Palette {
-    juce::Colour back, panel, border, grid, ink, dim, cyan, violet, ice, amber;
+    juce::Colour back, panel, border, grid, ink, dim, cyan, violet, ice, amber, flare;
 };
 Palette palette(int theme);
+Palette activePalette(const struct Workspace&);
 struct Workspace {
     Options dsp;
     bool orbitView = true;
     orbit::Settings ring;
-    int theme = 0, layout = 0, fps = 60, gap = 6, waterSeconds = 8, waterBins = 120;
+    int theme = 0, layout = 0, fps = 120, gap = 6, waterSeconds = 8, waterBins = 120;
     int accent = 0, waterFloor = -84;
     float gain = trace::defaultScopeGain, fieldGain = trace::defaultFieldGain;
     float spread = 2.f;

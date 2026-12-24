@@ -4,6 +4,10 @@ pushd "%~dp0"
 if errorlevel 1 exit /b 1
 checks\spectra_tests.exe
 if errorlevel 1 goto failed
+checks\spectra_live_test.exe
+if errorlevel 1 goto failed
+checks\spectra_clock_test.exe
+if errorlevel 1 goto failed
 checks\spectra_orbit_test.exe
 if errorlevel 1 goto failed
 checks\spectra_phosphor_test.exe

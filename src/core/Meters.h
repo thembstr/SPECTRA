@@ -21,7 +21,7 @@ class MeterBank {
   public:
     void reset(double rate, int channels);
     void tick(float l, float r, Frame& f);
-    void publish(Frame& f);
+    void publish(Frame& f, bool complete = true);
 
   private:
     static constexpr int taps = 32;

@@ -6,6 +6,10 @@
 #include <type_traits>
 
 namespace spectra {
+constexpr int maxLiveFps = 240;
+constexpr int boundFps(int fps) {
+    return std::clamp(fps, 15, maxLiveFps);
+}
 constexpr int bands = 240, traceSize = 384, bassBands = 5;
 constexpr float floorDb = -120.0f;
 constexpr double pi = 3.14159265358979323846;

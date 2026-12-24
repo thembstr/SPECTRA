@@ -17,13 +17,14 @@ void addFlag(PopupMenu& m, String name, bool current, std::function<void()> acti
 } // namespace
 void Face::drawButtonBackground(Graphics& g, Button& b, const Colour&, bool hot, bool down) {
     auto r = b.getLocalBounds().toFloat().reduced(.7f);
-    g.setColour((b.getToggleState() ? p.cyan : p.dim)
-                    .withAlpha(b.getToggleState() ? .13f
-                               : hot || down      ? .14f
-                                                  : .045f));
-    g.fillRoundedRectangle(r, 4);
-    g.setColour((b.getToggleState() ? p.cyan : p.border).withAlpha(.95f));
-    g.drawRoundedRectangle(r, 4, .8f);
+    const bool on = b.getToggleState() || hot || down;
+    const float opacity = down ? .28f : on ? .19f : .085f;
+    g.setGradientFill(ColourGradient(p.cyan.withAlpha(.65f * opacity), r.getTopLeft(),
+                                     p.violet.withAlpha(opacity), r.getBottomRight(), false));
+    g.fillRoundedRectangle(r, 6);
+    g.setGradientFill(ColourGradient((on ? p.cyan : p.ice).withAlpha(on ? .85f : .31f), r.getTopLeft(),
+                                     p.violet.withAlpha(on ? .72f : .29f), r.getBottomRight(), false));
+    g.drawRoundedRectangle(r, 6, .9f);
 }
 void Face::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
     textLine(g, b.getButtonText(), b.getLocalBounds().toFloat().reduced(5, 0), 12,
@@ -104,9 +105,10 @@ Panel::Panel(Workspace w, Controls c) : ws(std::move(w)), control(std::move(c)) 
     settingsButton.onClick = [this] { openSettings(); };
     delta.reserve(1920);
     commit();
+    clock.start();
 }
 Panel::~Panel() {
-    stopTimer();
+    clock.stop();
     PopupMenu::dismissAllActiveMenus();
     gl.detach();
     setLookAndFeel(nullptr);
@@ -124,10 +126,7 @@ void Panel::commit() {
     face.setColour(PopupMenu::highlightedTextColourId, face.p.cyan);
 
     sourceButton.setButtonText(control.source ? control.source() : "Input");
-    if (appliedFps != ws.fps) {
-        startTimerHz(ws.fps);
-        appliedFps = ws.fps;
-    }
+    ws.fps = boundFps(ws.fps);
     // Layered transparent windows require per-pixel software compositing on Windows.
     if (!ws.gpu)
         gpuUnavailable = false;
@@ -179,7 +178,7 @@ void Panel::setPhoneView(bool enabled) {
 void Panel::clearHistory() {
     history.clear();
     frame = Frame{};
-    cursor = 0;
+    cursor = previewCursor = 0;
     previousStore = nullptr;
     tiles[Scope]->resetBeam();
     tiles[Field]->resetBeam();
@@ -246,6 +245,23 @@ void Panel::notify(String s) {
     toastUntil = Time::getMillisecondCounterHiRes() + 4000;
     repaint();
 }
+int Panel::animate() {
+    if (!isShowing()) {
+        lastTick = rateStart = 0;
+        updates = 0;
+        return 15;
+    }
+    timerCallback();
+    if (held || !live)
+        return std::min(ws.fps, 30);
+    // Never redraw digital silence hundreds of times a second. The meters
+    // still receive every complete history row on their next observation.
+    if (frame.peak[0] > -95 || frame.peak[1] > -95 || frame.bassFast > .00001f)
+        lastAudible = lastTick;
+    if (lastTick - lastAudible > 1800.)
+        return std::min(ws.fps, 30);
+    return ws.fps;
+}
 void Panel::timerCallback() {
     if (!isShowing())
         return;
@@ -256,7 +272,7 @@ void Panel::timerCallback() {
     const auto oldFFT = frame.fft;
     const auto oldDrops = frame.dropped;
     const auto oldChannels = frame.channels;
-    bool dirty = false;
+    bool dirty = false, onlyPreview = false;
     const bool expired = toastUntil > lastTick && toastUntil <= now;
     if (glAttached && gl.getRawContext() == nullptr) {
         if (noContextSince == 0)
@@ -271,7 +287,7 @@ void Panel::timerCallback() {
         }
     } else
         noContextSince = 0;
-    if (lastTick > 0) {
+    if (lastTick > 0 && live && !held && lastTick - lastAudible < 1800.) {
         double elapsed = now - lastTick;
         loadAverage = .94 * loadAverage + .06 * std::min(3., elapsed / target);
         if (loadAverage > 1.28)
@@ -287,7 +303,10 @@ void Panel::timerCallback() {
     }
     if (!held) {
         Frame next;
-        if (store.read(cursor, next, &delta)) {
+        if (store.read(cursor, next, &delta, ws.fps > 60 ? &previewCursor : nullptr)) {
+            onlyPreview =
+                delta.empty() && next.position && frame.stream == next.stream && frame.rate == next.rate;
+            ++updates;
             dirty = true;
             if (next.stream != frame.stream || next.rate != frame.rate || next.position < frame.position)
                 history.clear();
@@ -299,7 +318,8 @@ void Panel::timerCallback() {
                 updateReferenceButton();
                 notify("Spectrum reference cleared    /    FFT or sample rate changed");
             }
-            history.update(delta, ws, face.p, frame.rate, tiles[Waterfall]->isVisible());
+            if (!delta.empty())
+                history.update(delta, ws, face.p, frame.rate, tiles[Waterfall]->isVisible());
             lastData = now;
             live = frame.position > 0;
         } else if (live && now - lastData > 400) {
@@ -330,6 +350,12 @@ void Panel::timerCallback() {
         sourceButton.setButtonText(control.source ? control.source() : "Input");
         sourceUpdate = now + 200;
     }
+    const bool tickRate = now - rateStart >= 1000;
+    if (tickRate) {
+        visualRate = rateStart > 0 ? roundToInt(1000. * updates / (now - rateStart)) : 0;
+        rateStart = now;
+        updates = 0;
+    }
     if (stage) {
         if (dirty || wasReduced != degraded)
             tiles[Field]->repaint();
@@ -337,11 +363,15 @@ void Panel::timerCallback() {
     }
     const int top = phoneView ? getHeight() / 13 : getHeight() < 170 ? 34 : 46;
     const int foot = phoneView ? 0 : getHeight() < 160 ? 15 : 22;
-    if (dirty)
+    if (dirty && onlyPreview && wasReduced == degraded) {
+        for (auto id : {Scope, Field, Loudness, VU})
+            if (tiles[id]->isVisible())
+                tiles[id]->repaint();
+    } else if (dirty)
         repaint(0, top, getWidth(), std::max(0, getHeight() - top - foot));
     if (!phoneView && wasLive != live)
         repaint(0, 0, getWidth(), top);
-    if (!phoneView && (expired || elapsedSeconds != uint64_t(frame.position / frame.rate) ||
+    if (!phoneView && (tickRate || expired || elapsedSeconds != uint64_t(frame.position / frame.rate) ||
                        oldFFT != frame.fft || oldRate != frame.rate || oldDrops != frame.dropped ||
                        oldChannels != frame.channels || wasReduced != degraded))
         repaint(0, getHeight() - foot, getWidth(), foot);
@@ -448,18 +478,27 @@ void Panel::paint(Graphics& g) {
         return;
     const float h = header * .49f, x = 15, y = (header - h) / 2;
     Path mark;
-    for (int i = 0; i < 4; ++i) {
-        float a = x + 4.2f * i;
-        float length = (i == 0 ? .57f : i == 1 ? 1.f : i == 2 ? .79f : .47f) * h;
-        mark.startNewSubPath(a, y + (h + length) / 2);
-        mark.lineTo(a + length * .36f, y + (h - length) / 2);
+    const float ratios[] = {.47f, .82f, 1.f, .70f, .37f};
+    for (int i = 0; i < 5; ++i) {
+        const float length = h * ratios[i], a = x + 2.5f + 4.3f * i;
+        mark.startNewSubPath(a - length * .175f, y + (h + length) * .5f);
+        mark.lineTo(a + length * .175f, y + (h - length) * .5f);
     }
-    g.setColour(p.cyan);
-    g.strokePath(mark, PathStrokeType(2.25f, PathStrokeType::curved, PathStrokeType::rounded));
-    if (phoneView || getWidth() > 255) {
+    ColourGradient logo(p.cyan, x, y, p.flare, x + 20, y + h, false);
+    logo.addColour(.42, p.ice);
+    logo.addColour(.71, p.violet);
+    g.setGradientFill(logo);
+    g.strokePath(mark, PathStrokeType(2.65f, PathStrokeType::curved, PathStrokeType::rounded));
+    ColourGradient rail(p.cyan.withAlpha(.60f), 14.f, float(header) - .5f, p.flare.withAlpha(0.f),
+                        float(getWidth()), float(header) - .5f, false);
+    rail.addColour(.23, p.ice.withAlpha(.41f));
+    rail.addColour(.58, p.violet.withAlpha(.22f));
+    g.setGradientFill(rail);
+    g.fillRect(10.f, float(header) - .9f, b.getWidth() - 20.f, .8f);
+    if (phoneView || getWidth() >= 290) {
         g.setColour(p.ink);
         g.setFont(Font(header < 40 ? 16.f : 20.f, Font::bold).withExtraKerningFactor(.13f));
-        g.drawText("SPECTRA", 43, 0, 122, header, Justification::centredLeft);
+        g.drawText("SPECTRA", 47, 0, 119, header, Justification::centredLeft);
     }
     if (phoneView)
         return;
@@ -487,6 +526,8 @@ void Panel::paint(Graphics& g) {
     String status = String(themeNames[ws.theme]) + "    /    " + time;
     if (degraded)
         status = "Reduced FX    /    " + time;
+    if (getWidth() > 680)
+        status = String(visualRate) + " Hz live   /   " + String(ws.fps) + " fps max   /   " + status;
     textLine(g, status, {b.getWidth() * .66f, fy, b.getWidth() * .34f - 12, b.getHeight() - fy}, 10, p.dim,
              false, Justification::centredRight, true);
 }
@@ -679,6 +720,7 @@ PopupMenu Panel::appearanceMenu() {
             commit();
         });
     m.addSubMenu("Theme", themes);
+    m.addSubMenu("Orbit palette", colourMenu());
     m.addSubMenu("Trace accent",
                  choice<int>({{0, "Theme default"}, {1, "Ice"}, {2, "Ultraviolet"}, {3, "Amber"}}, ws.accent,
                              [this](int v) {
@@ -697,7 +739,7 @@ PopupMenu Panel::appearanceMenu() {
                                  commit();
                              });
     };
-    m.addSubMenu("Faceplate texture", fx(&Workspace::finish));
+    m.addSubMenu("Sky and glass", fx(&Workspace::finish));
     m.addSubMenu("Trace highlights", fx(&Workspace::filament));
     m.addSubMenu("Trace bloom", fx(&Workspace::glow));
     m.addSubMenu("Bass illumination", fx(&Workspace::bassLight));
@@ -705,6 +747,14 @@ PopupMenu Panel::appearanceMenu() {
     m.addSubMenu("Treble detail", fx(&Workspace::detail));
     m.addSubMenu("Stereo width response", fx(&Workspace::spatial));
     return m;
+}
+PopupMenu Panel::colourMenu() {
+    return choice<int>(
+        {{0, "Ion   /   Cyan to violet"}, {1, "Lagoon"}, {2, "Solar"}, {3, "Silver"}, {4, "Acid"}},
+        ws.ring.colour, [this](int v) {
+            ws.ring.colour = v;
+            commit();
+        });
 }
 PopupMenu Panel::orbitMenu() {
     PopupMenu m;
@@ -715,13 +765,7 @@ PopupMenu Panel::orbitMenu() {
                                  commit();
                              });
     };
-    m.addSubMenu(
-        "Colour",
-        choice<int>({{0, "Ion   /   Cyan to violet"}, {1, "Lagoon"}, {2, "Solar"}, {3, "Silver"}, {4, "Acid"}},
-                    ws.ring.colour, [this](int v) {
-                        ws.ring.colour = v;
-                        commit();
-                    }));
+    m.addSubMenu("Colour", colourMenu());
     m.addSubMenu("Sensitivity", choice<float>({{-12, "-12 dB"},
                                                {-6, "-6 dB"},
                                                {0, "0 dB"},
@@ -998,7 +1042,15 @@ void Panel::openSettings() {
         control.window(window);
         m.addSubMenu("Desktop window", window);
     }
-    perf.addSubMenu("Frame limit", choice<int>({{24, "24 fps"}, {30, "30 fps"}, {60, "60 fps"}, {90, "90 fps"}},
+    perf.addSubMenu("Frame limit", choice<int>({{24, "24 fps"},
+                                                {30, "30 fps"},
+                                                {60, "60 fps"},
+                                                {90, "90 fps"},
+                                                {120, "120 fps"},
+                                                {144, "144 fps"},
+                                                {165, "165 fps"},
+                                                {180, "180 fps"},
+                                                {240, "240 fps  /  limit"}},
                                                ws.fps, [this](int v) {
                                                    ws.fps = v;
                                                    commit();

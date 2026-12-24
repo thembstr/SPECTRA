@@ -6,7 +6,8 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = ("spectra_tests", "spectra_vst_host", "spectra_link_test", "spectra_workspace_test",
-          "spectra_loopback_probe", "spectra_phosphor_test", "spectra_orbit_test")
+          "spectra_loopback_probe", "spectra_phosphor_test", "spectra_orbit_test",
+          "spectra_live_test", "spectra_clock_test")
 
 
 def collect(build):

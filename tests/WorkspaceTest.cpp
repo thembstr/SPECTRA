@@ -84,7 +84,7 @@ int main() {
         m->setAttribute("shown", false);
         m->setAttribute("weight", -7);
     }
-    if (!copy.load(*xml) || copy.dsp.fft != 4096 || copy.fps != 120 || copy.weight[1] != .4f ||
+    if (!copy.load(*xml) || copy.dsp.fft != 4096 || copy.fps != maxLiveFps || copy.weight[1] != .4f ||
         copy.fieldGain != trace::maxGain || copy.gain != trace::minGain)
         return 3;
     auto ids = copy.order;

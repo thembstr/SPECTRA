@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "Deadline.h"
 #include <chrono>
 
 namespace spectra {
@@ -6,24 +7,50 @@ void FrameStore::publish(const Frame& f) {
     std::scoped_lock guard(lock);
     if (latest.stream != f.stream || latest.rate != f.rate || f.position <= latest.position)
         first = serial + 1;
+    hasPreview = false;
     latest = f;
     ++serial;
     history[serial % capacity] = {f.rawSpectrum, f.position,  f.onset,      f.sustain,    f.bassFast,
                                   f.bassBed,     f.momentary, f.shortTerm,  f.integrated, f.truePeak,
                                   f.rms[0],      f.rms[1],    f.correlation};
 }
+void FrameStore::publishPreview(const Frame& f) {
+    std::scoped_lock guard(lock);
+    if (latest.stream != f.stream || latest.rate != f.rate || f.position < latest.position) {
+        latest = Frame{};
+        latest.rate = f.rate;
+        latest.stream = f.stream;
+        first = ++serial + 1;
+    }
+    hasPreview = true;
+    preview = f;
+    ++previewSerial;
+}
+bool FrameStore::readPreview(uint64_t& cursor, Frame& f) const {
+    std::scoped_lock guard(lock);
+    if (!hasPreview || cursor == previewSerial)
+        return false;
+    f = preview;
+    cursor = previewSerial;
+    return true;
+}
 void FrameStore::clear() {
     std::scoped_lock guard(lock);
     latest = Frame{};
+    hasPreview = false;
     first = ++serial + 1;
 }
-bool FrameStore::read(uint64_t& cursor, Frame& f, std::vector<HistoryLine>* rows) const {
+bool FrameStore::read(uint64_t& cursor, Frame& f, std::vector<HistoryLine>* rows,
+                      uint64_t* previewCursor) const {
     std::scoped_lock guard(lock);
     if (rows)
         rows->clear();
-    if (cursor == serial)
+    const bool fast = previewCursor && hasPreview;
+    if (cursor == serial && !(fast && *previewCursor != previewSerial))
         return false;
-    f = latest;
+    f = fast ? preview : latest;
+    if (previewCursor)
+        *previewCursor = previewSerial;
     if (rows) {
         auto start = std::max(first, cursor + 1);
         if (serial >= capacity)
@@ -51,15 +78,19 @@ void Engine::begin(double rate, int chans) {
 void Engine::restartMeasurement() {
     epoch.fetch_add(1, std::memory_order_release);
 }
-void Engine::configure(Options o) {
+void Engine::configure(Options o, int fps) {
     std::scoped_lock guard(optionLock);
-    if (o == options)
+    if (o == options && liveRate == boundFps(fps))
         return;
+    liveRate = boundFps(fps);
     options = o;
     configuration.fetch_add(1);
 }
 void Engine::run() {
+    Deadline wait;
     Analysis analyzer;
+    int hz = 60;
+    int idle = 0;
     uint32_t activeEpoch = 0, optionVersion = 0, seenReset = 0;
     uint64_t expected = 0, stream = 0;
     while (running.load(std::memory_order_acquire)) {
@@ -70,9 +101,13 @@ void Engine::run() {
         }
         const unsigned r = read.load(std::memory_order_relaxed);
         if (r == write.load(std::memory_order_acquire)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            // Back off when a host has stopped delivering audio.
+            if (idle < 100)
+                ++idle;
+            wait.waitFor(std::chrono::microseconds(idle == 100 ? 4500 : hz > 60 ? 750 : 1800));
             continue;
         }
+        idle = 0;
         auto& p = (*packets)[r % slots];
         if (p.epoch == currentEpoch) {
             if (p.epoch != activeEpoch || p.start != expected) {
@@ -84,17 +119,24 @@ void Engine::run() {
             auto version = configuration.load();
             if (optionVersion != version) {
                 std::scoped_lock guard(optionLock);
-                analyzer.configure(options);
+                if (optionVersion == 0 || analyzer.configuration() != options)
+                    analyzer.configure(options);
+                analyzer.setLiveRate(hz = liveRate);
                 optionVersion = version;
             }
             analyzer.transport(p.bpm, p.ppq);
-            for (int i = 0; i < p.size; ++i)
-                if (analyzer.push(p.l[i], p.r[i])) {
+            for (int i = 0; i < p.size; ++i) {
+                const bool full = analyzer.push(p.l[i], p.r[i]);
+                if (full || analyzer.previewReady()) {
                     Frame f = analyzer.frame();
                     f.stream = stream;
                     f.dropped = lost.load(std::memory_order_relaxed);
-                    store.publish(f);
+                    if (full)
+                        store.publish(f);
+                    else
+                        store.publishPreview(f);
                 }
+            }
             expected = p.start + p.size;
         }
         read.store(r + 1, std::memory_order_release);

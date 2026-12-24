@@ -9,12 +9,20 @@ class Analysis {
     Analysis();
     void reset(double sampleRate, int channelCount);
     void configure(Options options);
+    const Options& configuration() const { return cfg; }
     // Call on the analysis worker. A true return marks one complete display frame.
     bool push(float left, float right);
+    // Preview samples are additional real observations. They never advance
+    // spectral smoothing, history time, LUFS windows or the full-frame clock.
+    void setLiveRate(int fps);
+    bool previewReady() const { return preview; }
     void transport(double bpm, double ppq);
     const Frame& frame() const { return f; }
 
   private:
+    void schedulePreview();
+    int slices = 1, nextSlice = 1, previewAt = 0;
+    bool preview = false;
     void transform();
     void bassTransform();
     void traces();

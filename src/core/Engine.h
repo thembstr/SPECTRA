@@ -16,14 +16,19 @@ struct HistoryLine {
 class FrameStore {
   public:
     void publish(const Frame& f);
+    void publishPreview(const Frame& f);
+    bool readPreview(uint64_t& cursor, Frame& f) const;
     void clear();
-    bool read(uint64_t& cursor, Frame& f, std::vector<HistoryLine>* rows = nullptr) const;
+    bool read(uint64_t& cursor, Frame& f, std::vector<HistoryLine>* rows = nullptr,
+              uint64_t* previewCursor = nullptr) const;
 
   private:
     static constexpr size_t capacity = 1920;
     mutable std::mutex lock;
     std::vector<HistoryLine> history = std::vector<HistoryLine>(capacity);
-    Frame latest;
+    Frame latest, preview;
+    uint64_t previewSerial = 0;
+    bool hasPreview = false;
     uint64_t serial = 0, first = 1;
 };
 class Engine {
@@ -33,7 +38,7 @@ class Engine {
     Engine(const Engine&) = delete;
     void begin(double rate, int channels); // Only while the input producer is quiescent.
     void restartMeasurement();
-    void configure(Options o);
+    void configure(Options o, int fps = 60);
     template <class T> void tap(const T* l, const T* r, int count, double bpm = 0, double ppq = -1) noexcept {
         if (!l || count <= 0)
             return;
@@ -90,6 +95,7 @@ class Engine {
     std::atomic<uint32_t> epoch{1}, configuration{1};
     std::mutex optionLock;
     Options options;
+    int liveRate = 60;
     double producerRate = 48000;
     int producerChannels = 2;
     uint64_t producerPosition = 0;

@@ -1,13 +1,18 @@
 name: Windows x64
 on:
   push:
+    paths-ignore: ['docs/**', '*.md', '.github/workflows/mac.yml']
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   build-and-test:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Configure
         run: cmake --preset windows-x64
       - name: Build
@@ -16,7 +21,40 @@ jobs:
         run: ctest --preset windows-release
       - name: Package Windows binaries and diagnostics
         run: python packaging/MakeRelease.py build/windows dist/SPECTRA-Windows-x64.zip
+      - name: Package corresponding sources
+        run: python packaging/MakeSource.py dist/SPECTRA-Source.zip
       - uses: actions/upload-artifact@v4
         with:
           name: SPECTRA-Windows-x64
-          path: dist/SPECTRA-Windows-x64.zip
+          path: dist/*.zip
+          if-no-files-found: error
+  publish:
+    # Only a deliberate release commit on the project's main branch can publish.
+    if: github.event_name == 'push' && github.repository == 'thembstr/SPECTRA' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release SPECTRA v')
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SPECTRA-Windows-x64
+      - name: Publish tested Windows build and matching offline sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          set -eu
+          title=$(head -n 1 <<< "$SUBJECT")
+          [[ "$title" =~ ^Release\ SPECTRA\ v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || exit 1
+          version="${BASH_REMATCH[1]}"
+          mv SPECTRA-Windows-x64.zip "SPECTRA-$version-Windows-x64.zip"
+          mv SPECTRA-Source.zip "SPECTRA-$version-Source.zip"
+          sha256sum *.zip > SHA256SUMS.txt
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "SPECTRA $version" --prerelease --notes "An open-source audio visualizer hobby project by @thembstr.
+
+          Download the Windows x64 ZIP for Desktop, the VST3, Orbit video renderer and signal tests. Extract the whole folder before launching. This preview is unsigned. The Source ZIP includes JUCE for offline builds.
+
+          [Setup, controls and known limits](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/README.md)" \
+            *.zip SHA256SUMS.txt

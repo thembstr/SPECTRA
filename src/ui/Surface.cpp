@@ -10,63 +10,73 @@ float noise(int x, int y) {
     v *= 0x85ebca6bu;
     return float(v >> 24) / 255.f - .5f;
 }
-Path outline(Box b, float cut) {
-    Path p;
-    const float l = b.getX(), r = b.getRight(), y = b.getY(), d = b.getBottom();
-    const float k = std::min({3.f, b.getHeight() * .1f, b.getWidth() * .1f});
-    p.startNewSubPath(l + k, y);
-    p.lineTo(r - cut, y);
-    p.lineTo(r, y + cut);
-    p.lineTo(r, d - k);
-    p.quadraticTo(r, d, r - k, d);
-    p.lineTo(l + cut, d);
-    p.lineTo(l, d - cut);
-    p.lineTo(l, y + k);
-    p.quadraticTo(l, y, l + k, y);
-    p.closeSubPath();
-    return p;
-}
-Image mill(int w, int h, float scale, const Palette& p, float finish, int module) {
-    const bool deck = module < 0;
-    Image map(Image::RGB, w, h, false, SoftwareImageType{});
-    Image::BitmapData bitmap(map, Image::BitmapData::writeOnly);
+// A stable, instrument-specific patch of sky. Clouds are sampled once at
+// quarter scale. The small stars and the rim stay sharp at the panel DPI.
+Image sky(int w, int h, float scale, const Palette& p, float finish, int id, bool stars) {
+    const bool deck = id < 0;
     const auto base = deck ? p.back : p.panel;
-    const float height = h / scale;
-    for (int j = 0; j < h; ++j) {
-        const float y = j / scale, v = float(j) / h;
-        const float grainRow = noise(91, j);
-        for (int i = 0; i < w; ++i) {
-            const float x = i / scale, u = float(i) / w;
-            const int a = int(x), b = int(y);
-            // Short correlated strokes of different lengths give the stock a directional grain.
-            const float brush =
-                noise(i / 17, j) * 2.9f + noise(i / 4, j) * 2.5f + grainRow * 1.8f + noise(i, j) * 2.4f;
-            float light;
-            if (deck) {
-                const bool pore = ((a + (b / 4 % 2) * 3) % 7 == 0 && b % 4 == 0);
-                light = 2.2f + brush * .64f + (pore ? 6.f : 0.f) + 4.f * (1.f - v) * (1.f - u);
-            } else {
-                // A short brushed shoulder and a shadow immediately below it give the panel its thickness.
-                const float shoulder = height < 133.f ? 23.f : 33.f;
-                const float crown = y < shoulder ? 10.f * (1.f - y / shoulder) : 0.f;
-                const float sheen = std::max(0.f, 1.f - std::abs(u + .37f * v - .21f) * 2.0f);
-                light = 1.5f - 4.f * v + 5.f * sheen + crown + brush;
-                if (y >= shoulder - 2.f && y < shoulder - 1.f)
-                    light -= 7.f;
-                if (y >= shoulder - 1.f && y < shoulder)
-                    light += 3.f;
-                if (y > height - 3.f)
-                    light -= 5.f;
+    Image result(Image::RGB, w, h, false, SoftwareImageType{});
+    Graphics g(result);
+    g.fillAll(base);
+    if (finish <= 0)
+        return result;
+    const int cw = std::max(2, (w + 3) / 4), ch = std::max(2, (h + 3) / 4);
+    Image clouds(Image::RGB, cw, ch, false, SoftwareImageType{});
+    {
+        Image::BitmapData map(clouds, Image::BitmapData::writeOnly);
+        auto gas = [&](float x, float y) {
+            int i = int(std::floor(x)), j = int(std::floor(y));
+            float tx = x - i, ty = y - j;
+            tx *= tx * (3 - 2 * tx);
+            ty *= ty * (3 - 2 * ty);
+            i += id * 193;
+            return std::lerp(std::lerp(noise(i, j), noise(i + 1, j), tx),
+                             std::lerp(noise(i, j + 1), noise(i + 1, j + 1), tx), ty);
+        };
+        for (int j = 0; j < ch; ++j) {
+            auto* row = reinterpret_cast<PixelRGB*>(map.getLinePointer(j));
+            const float v = float(j) / ch;
+            for (int i = 0; i < cw; ++i) {
+                const float u = float(i) / cw;
+                const float x = (u - .5f) * cw / ch, y = v - .5f;
+                const float s = x * 4.f - y * 3.f, t = y * 7.f + x * 2.5f;
+                const float haze = .53f + .55f * gas(s, t) + .30f * gas(s * 2.4f, t * 2.4f) +
+                                   .14f * gas(s * 6.f, t * 6.f) + .09f * noise(i, j);
+                const float axis = (y + .28f * x + .085f * noise(id, 30) + .085f * gas(s, t)) * 4.7f;
+                float amount = finish * haze * (.022f + .085f / (1 + axis * axis));
+                auto colour = base.interpolatedWith(
+                    p.ice.interpolatedWith(p.violet, std::clamp(u + .22f * y, 0.f, 1.f)), amount);
+                row[i].setARGB(255, colour.getRed(), colour.getGreen(), colour.getBlue());
             }
-            auto channel = [&](int value, float tint) {
-                return uint8(std::clamp(std::lround(value + finish * (light * tint)), 0l, 255l));
-            };
-            bitmap.setPixelColour(i, j,
-                                  Colour(channel(base.getRed(), .78f), channel(base.getGreen(), .93f),
-                                         channel(base.getBlue(), 1.10f)));
         }
     }
-    return map;
+    g.drawImage(clouds, result.getBounds().toFloat());
+    g.addTransform(AffineTransform::scale(scale));
+    const float width = w / scale, height = h / scale;
+    if (stars) {
+        const int count = std::min(1250, int(width * height / (deck ? 2050.f : 970.f)));
+        Path dots[3];
+        for (int k = 0; k < count; ++k) {
+            float x = (.5f + noise(k * 7, id + 41)) * width;
+            float y = (.5f + noise(k * 11, id + 55)) * height;
+            if (!deck && y < 27.f)
+                continue;
+            int layer = k % 17 == 0 ? 2 : k % 4 == 0 ? 1 : 0;
+            float r = .72f + .23f * layer;
+            dots[layer].addEllipse(x, y, r, r);
+            if (layer == 2)
+                dots[0].addEllipse(x - .99f, y - .99f, r + 2.f, r + 2.f);
+        }
+        for (int i = 0; i < 3; ++i) {
+            g.setColour(p.ink.withAlpha((.12f + .15f * i) * finish));
+            g.fillPath(dots[i]);
+        }
+    }
+    float crown = deck ? 49.f : (height < 133.f ? 23.f : 34.f);
+    ColourGradient sheen(p.ice.withAlpha(.098f * finish), 0, 0, p.ice.withAlpha(0.f), 0, crown, false);
+    g.setGradientFill(sheen);
+    g.fillRect(0.f, 0.f, width, crown);
+    return result;
 }
 } // namespace
 void Surface::draw(Graphics& g, Rectangle<int> bounds, const Workspace& ws, const Palette& p, int module) {
@@ -76,13 +86,14 @@ void Surface::draw(Graphics& g, Rectangle<int> bounds, const Workspace& ws, cons
     const int w = std::max(1, roundToInt(bounds.getWidth() * scale));
     const int h = std::max(1, roundToInt(bounds.getHeight() * scale));
     if (image.getWidth() != w || image.getHeight() != h || oldTheme != ws.theme || oldAccent != ws.accent ||
-        oldModule != module || oldFinish != ws.finish || oldScale != scale) {
+        oldRamp != ws.ring.colour || oldModule != module || oldFinish != ws.finish || oldScale != scale) {
         oldTheme = ws.theme;
         oldAccent = ws.accent;
+        oldRamp = ws.ring.colour;
         oldModule = module;
         oldFinish = ws.finish;
         oldScale = scale;
-        auto stock = mill(w, h, scale, p, ws.finish, module);
+        auto stock = sky(w, h, scale, p, ws.finish, module, ws.theme == 0 || ws.theme == 4);
         if (module < 0) {
             image = stock;
         } else {
@@ -90,29 +101,22 @@ void Surface::draw(Graphics& g, Rectangle<int> bounds, const Workspace& ws, cons
             Graphics m(image);
             m.addTransform(AffineTransform::scale(scale));
             auto b = bounds.withPosition(0, 0).toFloat().reduced(1.f);
-            float cut = std::min({9.f, b.getWidth() * .12f, b.getHeight() * .1f});
-            auto body = outline(b, cut);
+            const float corner = std::min({8.f, b.getWidth() * .15f, b.getHeight() * .1f});
             m.setFillType(FillType(stock, AffineTransform::scale(1.f / scale)));
-            m.fillPath(body);
-            auto accent = module == Field || module == Waterfall             ? p.violet
-                          : module == Scope || module == Sub || module == VU ? p.ice
-                                                                             : p.cyan;
-            auto rim = ColourGradient(p.border.interpolatedWith(p.ice, .28f * ws.finish), b.getTopLeft(),
-                                      p.back.darker(.55f), b.getBottomRight(), false);
-            rim.addColour(.44, p.border.interpolatedWith(p.dim, .12f * ws.finish));
-            rim.addColour(.74, p.border.darker(.22f));
+            m.fillRoundedRectangle(b, corner);
+            ColourGradient rim(p.border.interpolatedWith(p.cyan, .26f * ws.finish), b.getTopLeft(),
+                               p.border.interpolatedWith(p.flare, .19f * ws.finish), b.getBottomRight(), false);
+            rim.addColour(.20, p.border.interpolatedWith(p.ice, .19f * ws.finish));
+            rim.addColour(.52, p.border);
+            rim.addColour(.79, p.border.interpolatedWith(p.violet, .20f * ws.finish));
             m.setGradientFill(rim);
-            m.strokePath(body, PathStrokeType(1.1f));
-            // The chamfers expose a narrow polished edge above and a return lip below.
-            m.setColour(accent.withAlpha(.46f * ws.finish));
-            m.drawLine(b.getRight() - cut - 1, b.getY() + 1, b.getRight() - 1, b.getY() + cut + 1, 1.f);
-            m.setColour(p.dim.withAlpha(.34f * ws.finish));
-            m.drawLine(b.getX() + 1, b.getBottom() - cut - 1, b.getX() + cut + 1, b.getBottom() - 1, 1.05f);
-            const float rail = std::min(43.f, b.getWidth() * .22f);
-            m.setGradientFill(ColourGradient(accent.withAlpha(.44f * ws.finish), b.getX() + cut,
-                                             b.getBottom() - 2, accent.withAlpha(0.f), b.getX() + cut + rail,
-                                             b.getBottom() - 2, false));
-            m.fillRect(b.getX() + cut, b.getBottom() - 2, rail, 1.f);
+            m.drawRoundedRectangle(b, corner, .95f);
+            const float y = b.getY() + (b.getHeight() < 131.f ? 21.f : 30.f);
+            ColourGradient divider(p.cyan.withAlpha(.18f * ws.finish), b.getX(), y, p.flare.withAlpha(0.f),
+                                   b.getRight(), y, false);
+            divider.addColour(.34, p.ice.withAlpha(.1f * ws.finish));
+            m.setGradientFill(divider);
+            m.fillRect(b.getX() + 9, y, b.getWidth() - 18, .8f);
         }
     }
     g.setColour(Colours::white.withAlpha(ws.opacity));

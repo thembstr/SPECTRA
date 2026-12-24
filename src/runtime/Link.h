@@ -2,7 +2,7 @@
 #include "core/Engine.h"
 #include <juce_core/juce_core.h>
 namespace spectra {
-// Each slot uses one IPv4 loopback UDP port. Only completed measurements cross processes.
+// Each slot uses one IPv4 loopback UDP port. Only measurements cross processes.
 class Link {
   public:
     Link(FrameStore& store, bool receive);

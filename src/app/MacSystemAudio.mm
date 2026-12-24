@@ -1,4 +1,5 @@
 #include "Sources.h"
+#include <chrono>
 
 #import <CoreAudio/CoreAudioTypes.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -21,7 +22,7 @@ bool waitFor(dispatch_semaphore_t semaphore, const std::atomic<bool>& running) {
 
 @interface SpectraMacAudioSink : NSObject <SCStreamOutput, SCStreamDelegate> {
     spectra::Engine* engine;
-    std::mutex engineLock;
+    // The serial output queue owns the engine pointer until it is detached.
     std::atomic<bool> streamFailed;
     double rate;
     int channels;
@@ -43,7 +44,6 @@ bool waitFor(dispatch_semaphore_t semaphore, const std::atomic<bool>& running) {
     return self;
 }
 - (void)detach {
-    std::scoped_lock guard(engineLock);
     engine = nullptr;
 }
 - (bool)failed {
@@ -82,7 +82,6 @@ bool waitFor(dispatch_semaphore_t semaphore, const std::atomic<bool>& running) {
         kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, &block);
     const auto frames = static_cast<int>(count);
     if (result == noErr) {
-        std::scoped_lock guard(engineLock);
         if (engine && buffers->mNumberBuffers >= 1 && buffers->mNumberBuffers <= 2) {
             const auto& left = storage.mBuffers[0];
             const int channelCount = static_cast<int>(asbd->mChannelsPerFrame);
@@ -182,7 +181,7 @@ void Sources::captureSystem() {
                 std::this_thread::sleep_for(milliseconds);
         }
         // Stop any in-flight writer before handing the engine to a new source.
-        [sink detach];
+        dispatch_sync(queue, ^{ [sink detach]; });
         [stream stopCaptureWithCompletionHandler:nil];
         if (running)
             statusText("System audio stopped; select to retry");

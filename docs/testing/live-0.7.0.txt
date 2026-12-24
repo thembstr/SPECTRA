@@ -1,0 +1,15 @@
+44100 Hz at 240 limit, 60 full + 180 intermediate samples
+48000 Hz at 240 limit, 60 full + 180 intermediate samples
+96000 Hz at 240 limit, 60 full + 180 intermediate samples
+22050 Hz at 144 limit, 60 full + 120 intermediate samples
+48000 Hz at 120 limit, 60 full + 60 intermediate samples
+48000 Hz at 24 limit, 60 full + 0 intermediate samples
+Message callbacks including one 38 ms stall: 211.529 Hz, shortest gap 4.24168 ms
+PASS VST3 factory, mono/stereo, float/double, 4 rates, 6 blocks, in-place/separate buffers; 192 processing calls, latency 0
+PASS -24 dBFS peak: scope 1x/8x 10/68 pixels, stereo field 1x/8x 14/104 pixels; controls independent
+PASS auto gain, focus helpers, pitch, deferred spectrogram and CSV gaps
+PASS 9:16 monitor fit, capture canvas, shortcuts and workspace restoration
+PASS Aurora spectrum: signal response, stable Hold, style toggle, measured crest unchanged
+PASS continuous cubic field, spread, smoothing, mono, antiphase and scope interpolation
+PASS single frame, channel count and width, held redraw, no afterimage or doubled mono
+PASS Orbit 720 radial scans, clear centre, colour, held pixels and stream reset

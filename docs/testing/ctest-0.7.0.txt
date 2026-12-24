@@ -1,0 +1,46 @@
+Internal ctest changing into directory: build/linux
+Test project build/linux
+      Start 19: phosphor_rendering
+      Start  3: ffmpeg_reference
+ 1/20 Test #19: phosphor_rendering ...............   Passed    0.31 sec
+      Start 17: vst3_to_desktop_link
+ 2/20 Test #17: vst3_to_desktop_link .............   Passed    2.04 sec
+      Start 16: loopback_processes
+ 3/20 Test  #3: ffmpeg_reference .................   Passed    2.37 sec
+      Start  5: dsp_calibration
+ 4/20 Test  #5: dsp_calibration ..................   Passed    0.22 sec
+      Start 15: orbit_export
+ 5/20 Test #15: orbit_export .....................   Passed    0.20 sec
+      Start  2: orbit_motion
+ 6/20 Test  #2: orbit_motion .....................   Passed    0.13 sec
+      Start 10: dsp_gate
+ 7/20 Test #10: dsp_gate .........................   Passed    0.18 sec
+      Start 11: dsp_transients
+ 8/20 Test #11: dsp_transients ...................   Passed    0.16 sec
+      Start  8: dsp_stereo
+ 9/20 Test  #8: dsp_stereo .......................   Passed    0.07 sec
+      Start  6: dsp_spectrum
+10/20 Test  #6: dsp_spectrum .....................   Passed    0.16 sec
+      Start  4: dsp_silence
+11/20 Test  #4: dsp_silence ......................   Passed    0.04 sec
+      Start 13: vst3_null_test
+12/20 Test #13: vst3_null_test ...................   Passed    0.03 sec
+      Start  9: dsp_intersample
+13/20 Test #16: loopback_processes ...............   Passed    1.24 sec
+      Start 14: loopback_link
+14/20 Test  #9: dsp_intersample ..................   Passed    0.04 sec
+      Start 12: dsp_queue
+15/20 Test #12: dsp_queue ........................   Passed    0.03 sec
+      Start  7: dsp_packed
+16/20 Test  #7: dsp_packed .......................   Passed    0.01 sec
+      Start 20: workspace_persistence
+17/20 Test #20: workspace_persistence ............   Passed    0.00 sec
+      Start  1: live_sync
+18/20 Test  #1: live_sync ........................   Passed    0.20 sec
+      Start 18: display_clock
+19/20 Test #18: display_clock ....................   Passed    0.60 sec
+20/20 Test #14: loopback_link ....................   Passed    1.23 sec
+
+100% tests passed, 0 tests failed out of 20
+
+Total Test time (real) =   4.83 sec

@@ -11,6 +11,15 @@ inline float follow(float value, float target, float seconds, float rise, float 
     return value + (target - value) * (1.f - std::exp(-seconds / (target > value ? rise : fall)));
 }
 
+// sRGB stops from the cool edge to the hot edge of the ring.
+inline const std::array<uint32_t, 4>& ramp(int colour) {
+    static constexpr std::array<uint32_t, 4> ramps[] = {{0x01f2f0, 0x0a61ff, 0x7a1cff, 0xff21a6},
+                                                        {0x05ff70, 0x05fcdb, 0x039cff, 0x383dff},
+                                                        {0xff2e54, 0xff690f, 0xffad0a, 0xffeb61},
+                                                        {0xc9d1ed, 0xfcffff, 0xa6c9f5, 0xcceaff},
+                                                        {0xf0fc12, 0x69ff0d, 0x1ff052, 0x04faca}};
+    return ramps[std::clamp(colour, 0, 4)];
+}
 struct Settings {
     float depth = 1, bass = 1, detail = 1, sensitivity = 0, sparks = .7f, silk = 1;
     int colour = 0;

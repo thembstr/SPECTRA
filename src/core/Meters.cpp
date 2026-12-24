@@ -118,23 +118,25 @@ void MeterBank::completeSegment(Frame& f) {
             f.integrated = loudness(gated / double(count));
     }
 }
-void MeterBank::publish(Frame& f) {
-    // Remove inaudible tails once per frame, without changing the host's FP flags.
-    for (int c = 0; c < channelCount; ++c) {
-        shelf[c].flushTinyState();
-        rlb[c].flushTinyState();
-        if (peak[c] < 1.e-25)
-            peak[c] = 0;
-        if (hold[c] < 1.e-25)
-            hold[c] = 0;
-        if (std::abs(vuVelocity[c]) + std::abs(vuPosition[c]) < 1.e-25)
-            vuVelocity[c] = vuPosition[c] = 0;
+void MeterBank::publish(Frame& f, bool complete) {
+    if (complete) {
+        // Remove inaudible tails once per frame, without changing the host's FP flags.
+        for (int c = 0; c < channelCount; ++c) {
+            shelf[c].flushTinyState();
+            rlb[c].flushTinyState();
+            if (peak[c] < 1.e-25)
+                peak[c] = 0;
+            if (hold[c] < 1.e-25)
+                hold[c] = 0;
+            if (std::abs(vuVelocity[c]) + std::abs(vuPosition[c]) < 1.e-25)
+                vuVelocity[c] = vuPosition[c] = 0;
+        }
+        if (truePeak < 1.e-25)
+            truePeak = 0;
+        for (auto* state : {&ll, &rr, &lr})
+            if (std::abs(*state) < 1.e-25)
+                *state = 0;
     }
-    if (truePeak < 1.e-25)
-        truePeak = 0;
-    for (auto* state : {&ll, &rr, &lr})
-        if (std::abs(*state) < 1.e-25)
-            *state = 0;
     for (int c = 0; c < 2; ++c) {
         const int src = std::min(c, channelCount - 1);
         f.peak[c] = amplitudeDb(peak[src]);

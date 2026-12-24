@@ -20,6 +20,7 @@ class Renderer {
     using Box = juce::Rectangle<float>;
     std::array<Ray, sectors> rays{};
     std::array<Colour3, sectors> hues{};
+    std::array<float, sectors> normals{};
     void prepare(const Settings&);
     void background(juce::Graphics&, Box, bool stage, float opacity);
     void dust(juce::Graphics&, Box, const Settings&, bool coarse);

@@ -1,5 +1,6 @@
 #pragma once
 #include "Instrument.h"
+#include "DisplayClock.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 namespace spectra {
 struct Controls {
@@ -21,7 +22,7 @@ class Face : public juce::LookAndFeel_V4 {
     void drawButtonText(juce::Graphics&, juce::TextButton&, bool, bool) override;
     juce::Font getPopupMenuFont() override { return juce::Font(14.f); }
 };
-class Panel : public juce::Component, private juce::Timer {
+class Panel : public juce::Component {
   public:
     Panel(Workspace, Controls);
     ~Panel() override;
@@ -58,21 +59,26 @@ class Panel : public juce::Component, private juce::Timer {
     void toggleReference();
     void updateReferenceButton();
     void exportHistory();
-    int appliedFps = 0, dragId = -1, hoverId = -1, dragSize = 0;
+    int dragId = -1, hoverId = -1, dragSize = 0;
     float startWeight = 1, neighbourWeight = 1;
     int neighbour = -1;
-    uint64_t cursor = 0;
+    uint64_t cursor = 0, previewCursor = 0;
+    int visualRate = 0, updates = 0;
+    double rateStart = 0, lastAudible = 0;
     FrameStore* previousStore = nullptr;
     double sourceUpdate = 0, noContextSince = 0, lastData = 0, lastTick = 0, loadAverage = 0, slowSeconds = 0;
     std::vector<HistoryLine> delta;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String toast;
     double toastUntil = 0;
-    void timerCallback() override;
+    DisplayClock clock{[this] { return animate(); }};
+    int animate();
+    void timerCallback();
     void commit();
     void toggleHold();
     void showMenu(juce::PopupMenu, juce::Component*);
     void addTraceMenus(juce::PopupMenu&, int module);
+    juce::PopupMenu colourMenu();
     juce::PopupMenu orbitMenu();
     juce::PopupMenu analysisMenu();
     juce::PopupMenu appearanceMenu();

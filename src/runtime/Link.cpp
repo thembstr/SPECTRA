@@ -1,5 +1,6 @@
 #include "Link.h"
 #include <chrono>
+#include "core/Deadline.h"
 #include <bit>
 namespace spectra {
 namespace {
@@ -44,17 +45,18 @@ void Link::select(int s) {
 void Link::work() {
     using namespace std::chrono_literals;
     std::unique_ptr<juce::DatagramSocket> socket;
-    uint64_t cursor = 0, last = 0, peer = 0, epoch = 0;
+    uint64_t cursor = 0, previewCursor = 0, sequence = 0, last = 0, peer = 0, epoch = 0;
     double lastSeen = 0;
     const auto identity = uint64_t(juce::Random::getSystemRandom().nextInt64());
     int active = -1;
+    Deadline delay;
     Message packet;
     while (run) {
         const int want = channel.load();
         if (want != active) {
             socket.reset();
             active = want;
-            cursor = last = peer = 0;
+            cursor = previewCursor = last = peer = 0;
             error = false;
             if (receiver)
                 store.clear();
@@ -78,7 +80,8 @@ void Link::work() {
             const int size = socket->read(&packet, sizeof(packet), false, address, port);
             const auto now = juce::Time::getMillisecondCounterHiRes();
             if (size != sizeof(packet) || address != "127.0.0.1" || packet.magic != 0x53504354 ||
-                packet.version != 1 || packet.bytes != sizeof(Frame) || !valid(packet.data))
+                (packet.version != 1 && packet.version != 2) || packet.bytes != sizeof(Frame) ||
+                !valid(packet.data))
                 continue;
             if (packet.sender != peer) {
                 if (peer && now - lastSeen < 1000)
@@ -93,14 +96,23 @@ void Link::work() {
             lastSeen = now;
             last = packet.sequence;
             packet.data.stream ^= epoch << 32;
-            store.publish(packet.data);
+            if (packet.version == 2)
+                store.publishPreview(packet.data);
+            else
+                store.publish(packet.data);
         } else {
-            if (store.read(cursor, packet.data) && packet.data.position) {
+            // Preserve v1 history at the original cadence. Older clients ignore v2 previews.
+            auto send = [&](uint32_t version) {
+                packet.version = version;
                 packet.sender = identity;
-                packet.sequence = cursor;
+                packet.sequence = ++sequence;
                 error = socket->write("127.0.0.1", 39450 + active, &packet, sizeof(packet)) != sizeof(packet);
-            }
-            std::this_thread::sleep_for(4ms);
+            };
+            if (store.read(cursor, packet.data) && packet.data.position)
+                send(1);
+            if (store.readPreview(previewCursor, packet.data) && packet.data.position)
+                send(2);
+            delay.waitFor(1ms);
         }
     }
 }

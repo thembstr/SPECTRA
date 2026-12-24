@@ -71,7 +71,7 @@ class Plugin final : public AudioProcessor, private AsyncUpdater {
             std::scoped_lock g(stateMutex);
             state = w;
         }
-        engine.configure(w.dsp);
+        engine.configure(w.dsp, w.fps);
         sync = w.dsp.beatSync;
     }
     void getStateInformation(MemoryBlock& out) override {

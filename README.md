@@ -4,13 +4,23 @@
 
 I wanted to see a kick push through a mix, watch the stereo field move and check loudness without losing my place in the DAW. SPECTRA puts those views in a strip below the mixer. Press **O** and the same audio drives a full-window plasma ring.
 
-C++20 · JUCE · OpenGL · Desktop + VST3 · GPL-3.0 · v0.6.0
+C++20 · JUCE · OpenGL · Desktop + VST3 · GPL-3.0 · v0.7.0
 
-[Windows setup](#install-and-listen-on-windows) · [Apple Silicon](#build-on-apple-silicon) · [Build from source](#build-on-windows) · [Test results](docs/VERIFICATION.md) · [Contribute](CONTRIBUTING.md)
+[Downloads](https://github.com/thembstr/SPECTRA/releases) · [Windows setup](#install-and-listen-on-windows) · [Apple Silicon](#build-on-apple-silicon) · [Build from source](#build-on-windows) · [Test results](docs/VERIFICATION.md) · [Contribute](CONTRIBUTING.md)
 
 A stereo analysis instrument for Windows 11 x64 and Apple Silicon Macs (macOS 13 or later build target). The Desktop app starts as a bottom-edge strip. Windows captures the default playback device through WASAPI. On Mac, System output uses ScreenCaptureKit when permitted. The VST3 analyzes whichever FL Studio mixer channel hosts it. Both use the same eight instruments and display engine.
 
-![Orbit in SPECTRA Desktop, captured while analyzing Afterlight](docs/images/Orbit-0.6.0.png)
+![SPECTRA 0.7.0 analyzing Afterlight in Studio](docs/images/Studio-0.7.0.png)
+
+## Live response
+
+- **Settings → Performance → Frame limit** sets the display ceiling. A new workspace starts at **120 fps**. Use 60 for a busy mix, 144 or 165 for a high-refresh monitor, or 240 for the fastest updates. Existing presets keep their saved limit.
+- **Settings → Appearance → Orbit palette** applies Ion, Lagoon, Solar, Silver or Acid across the Orbit and Reactive themes. Select **Sky and glass → Off** for a flat instrument surface.
+- **Hz live** counts fresh measurements accepted by the UI. The adjacent **fps max** sets the ceiling for scheduled animation. The display, audio block size, DAW and graphics hardware can all reduce the rate. Adaptive quality trims visual work under load. Hold and silence reduce wakeups automatically.
+- For a fast VST3 link, set the desired limit in **both** the plugin and Desktop. A 128-sample block at 48 kHz spans 2.67 ms. A 512-sample block spans 10.67 ms, so a fast display will receive measurements in batches. Use the smallest audio buffer your session can sustain without dropouts.
+- Orbit, the scope, stereo field, peak bars and VU can use intermediate readings up to 240 times per second of audio. FFT and history still run at roughly 60 Hz. [How the clocks work](docs/PERFORMANCE.md)
+
+![Orbit full-window view, captured with Afterlight in 0.6.0](docs/images/Orbit-0.6.0.png)
 
 ## Open Orbit
 
@@ -48,7 +58,7 @@ Use an ordinary PCM WAV between 8 and 384 kHz. Do not redirect video over an exi
 
 ## Studio
 
-![SPECTRA Studio analyzing Afterlight](docs/images/Studio-0.6.0.png)
+Choose **Strip → Studio grid** to see all eight modules. Double-click a plot to focus it. Press **Esc** to return.
 
 ### Inspect amplitude and phase
 
@@ -65,6 +75,8 @@ Double-click **Spectrum**, press **R** on a passage you like, then move over the
 [Release validation and known limitations](docs/VERIFICATION.md) · [Technical architecture](docs/ARCHITECTURE.md) · [Benchmarks](docs/PERFORMANCE.md)
 
 ## Install and listen on Windows
+
+The [GitHub Releases page](https://github.com/thembstr/SPECTRA/releases) hosts unsigned preview builds. Choose the ZIP ending in **Windows-x64.zip** for the application or the versioned **Source.zip** for the full offline source including JUCE. GitHub's automatic source archives fetch JUCE during configuration.
 
 1. Extract the Windows ZIP. Run **SPECTRA Desktop.exe** and play audio through your default Windows output. Choose **Strip → Studio grid** for the full instrument.
 2. To install the plugin, copy the **entire SPECTRA.vst3 folder** to `C:\Program Files\Common Files\VST3\`. In FL Studio, open **Options → File settings → Manage plugins**, enable **Verify plugins**, then run **Find installed plugins**.
@@ -96,7 +108,7 @@ Run the following in the unpacked source on an Apple Silicon Mac with a current 
 bash packaging/Build-Mac.command
 ```
 
-The script builds arm64 Desktop and VST3, runs the native test suite, checks the binary architecture and bundles both products in `dist/SPECTRA-0.6.0-macOS-arm64.zip`. It does not install developer tools, add a plug-in to your DAW, or change macOS privacy permissions.
+The script builds arm64 Desktop and VST3, runs the native test suite, checks the binary architecture and bundles both products in `dist/SPECTRA-0.7.0-macOS-arm64.zip`. It does not install developer tools, add a plug-in to your DAW, or change macOS privacy permissions.
 
 ## Operate the workspace
 
@@ -141,9 +153,9 @@ Older workspaces with custom fixed gains keep them. The old 2× scope and 4× fi
 | Spectrogram | A scrolling log-frequency map with 3–24 s history, selectable row count and floor. Earlier time is on the left. |
 | Analog VU | A damped, full-wave-rectified needle referenced to RMS sine level. Calibration, scale range and the digital sample-peak overlay are adjustable. |
 | Sub-bass | Energy distribution from 20–200 Hz, an estimated dominant frequency with nearest note and cents when stable, LF correlation and the LF share of broadband energy. The pale fast-envelope and violet sustained-envelope traces appear with sufficient panel height. They help inspect overlapping kick and bass energy in the mix. |
-| Transients | The violet trace shows onset strength and the pale trace shows the slower amplitude envelope. Density uses the preceding three seconds. The bottom-right figure gives time since the most recent accepted onset. |
+| Transients | In Ion, pink and violet show onset strength. Cyan shows the slower amplitude envelope. Density uses the preceding three seconds. The bottom-right figure gives time since the most recent accepted onset. |
 
-**Cybernetic**, **Laboratory**, **Analog**, **Void** and **Reactive** set the palette and effect defaults. Each glow, trace highlight, onset pulse, bass illumination, high-frequency detail and stereo-width response has an independent off setting. Performance controls select the frame limit, OpenGL and adaptive rendering.
+**Orbit**, **Laboratory**, **Analog**, **Void** and **Reactive** set the palette and effect defaults. Each glow, trace highlight, onset pulse, bass illumination, high-frequency detail and stereo-width response has an independent off setting. Performance controls select the frame limit, OpenGL and adaptive rendering.
 
 ## Build on Windows
 
@@ -175,11 +187,11 @@ On Debian, a full desktop build uses a C++ compiler, CMake, make or Ninja, pkg-c
 
 ## Trace and surface controls
 
-Under **Settings → Appearance**, **Trace highlights** adjusts the colour along each line. **Trace bloom** adjusts a narrow edge on the same path and also affects the spectrum. **Faceplate texture** changes the grain and reflections. Earlier presets keep their finish and channel layout. The renderer ignores their old trail setting and maps filament intensity to highlights.
+Under **Settings → Appearance**, **Trace highlights** adjusts the colour along each line. **Trace bloom** adjusts a narrow edge on the same path and also affects the spectrum. **Sky and glass** controls background depth and reflections. Earlier presets keep their finish and channel layout. The renderer ignores their old trail setting and maps filament intensity to highlights.
 
 ## Desktop strip
 
-![All eight instruments in the desktop strip](docs/images/Strip-0.6.0.png)
+![All eight instruments in the desktop strip](docs/images/Strip-0.7.0.png)
 
 ## Reproduce a signal
 
@@ -187,7 +199,7 @@ Under **Settings → Appearance**, **Trace highlights** adjusts the colour along
 python tests/make_fixture.py Bench-Loop.wav
 ```
 
-Open the file from the source menu. Desktop also accepts `--file "path/to/file.wav"`, `--loop`, `--link 1` through `--link 4`, `--studio`, `--strip`, `--column`, `--theme Analog`, `--orbit`, `--phone`, and `--software`. Use `--fresh` for a session with factory settings and no preference writeback. Window geometry uses JUCE logical pixels.
+Open the file from the source menu. Desktop also accepts `--file "path/to/file.wav"`, `--loop`, `--link 1` through `--link 4`, `--studio`, `--strip`, `--column`, `--theme Analog`, `--fps 144`, `--orbit`, `--phone`, and `--software`. Use `--fresh` for a session with factory settings and no preference writeback. Window geometry uses JUCE logical pixels.
 
 ### References
 

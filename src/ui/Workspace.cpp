@@ -6,14 +6,41 @@ static Colour rgb(uint32_t n) {
 }
 Palette palette(int t) {
     const uint32_t c[][10] = {
-        {0x090d14, 0x101620, 0x283340, 0x253341, 0xeaf3fa, 0x95a7b6, 0x47f1e5, 0xa581ff, 0x8ad9ff, 0xffc67a},
+        {0x030410, 0x07091a, 0x272842, 0x242747, 0xf3f5ff, 0xaab6cf, 0x17f2ee, 0xb36aff, 0x529eff, 0xffbb73},
         {0x111416, 0x181c1e, 0x3b4347, 0x30383c, 0xf1f4f5, 0xb0babe, 0xe4edee, 0xa3abae, 0xc0cbd0, 0xf4dcad},
         {0x181410, 0x231d18, 0x493b2d, 0x3d332a, 0xf9ecd6, 0xc4af94, 0xf3b46a, 0xcd8c77, 0xf2d5a2, 0xf4c46e},
         {0x030407, 0x080a0e, 0x20242c, 0x181e25, 0xe0e7ed, 0x88929c, 0x9db5cb, 0x9394ab, 0xc4d8eb, 0xc8b69a},
         {0x0b0b18, 0x121324, 0x302b4a, 0x29263b, 0xf2edff, 0xb0a4c6, 0x55f2e6, 0xc186ff, 0x8ad3ff, 0xffbd82}};
     auto* a = c[std::clamp(t, 0, 4)];
-    return {rgb(a[0]), rgb(a[1]), rgb(a[2]), rgb(a[3]), rgb(a[4]),
-            rgb(a[5]), rgb(a[6]), rgb(a[7]), rgb(a[8]), rgb(a[9])};
+    return {rgb(a[0]),
+            rgb(a[1]),
+            rgb(a[2]),
+            rgb(a[3]),
+            rgb(a[4]),
+            rgb(a[5]),
+            rgb(a[6]),
+            rgb(a[7]),
+            rgb(a[8]),
+            rgb(a[9]),
+            rgb(t == 0 || t == 4 ? 0xff42bf : a[7])};
+}
+Palette activePalette(const Workspace& ws) {
+    auto p = palette(ws.theme);
+    // Orbit's four stops also light the meters, without changing warning colours.
+    if (ws.theme == 0 || ws.theme == 4) {
+        const auto& ramp = orbit::ramp(ws.ring.colour);
+        p.cyan = rgb(ramp[0]);
+        p.ice = rgb(ramp[1]).interpolatedWith(p.ink, .19f);
+        p.violet = rgb(ramp[2]).interpolatedWith(p.ink, .27f);
+        p.flare = rgb(ramp[3]).interpolatedWith(p.ink, .10f);
+    }
+    if (ws.accent == 1)
+        std::swap(p.cyan, p.ice);
+    if (ws.accent == 2)
+        std::swap(p.cyan, p.violet);
+    if (ws.accent == 3)
+        std::swap(p.cyan, p.amber);
+    return p;
 }
 void Workspace::chooseTheme(int t) {
     theme = std::clamp(t, 0, 4);
@@ -131,7 +158,7 @@ bool Workspace::load(const juce::XmlElement& x) {
     F(filament, 0, 1);
     F(finish, 0, 1);
     I(layout, 0, 2);
-    I(fps, 15, 120);
+    I(fps, 15, maxLiveFps);
     I(gap, 2, 18);
     I(waterSeconds, 2, 24);
     I(waterBins, 32, 240);

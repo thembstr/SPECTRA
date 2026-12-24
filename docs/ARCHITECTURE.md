@@ -37,6 +37,12 @@ The analysis worker consumes with acquire semantics. A sample-rate change, sourc
 
 Analysis publishes approximately 60 complete frames per second of audio. A short mutex protects snapshots between the worker and consumers. The audio callback never uses this mutex. The frame store retains recent audio-time-stamped spectral and envelope history. The UI reads all available new rows, even at a lower display frame limit. Missing transport rows appear as gaps. A stopped source clears instantaneous readouts once the freshness timer expires. Integrated results and latched peaks survive an idle source.
 
+### Fast measurements and presentation
+
+Each full hop spans `round(sampleRate / 60)` samples. For higher display rates, the worker divides that interval into two, three or four parts, placing the boundaries at integer sample offsets. Intermediate observations read the current trace buffers, VU, peaks, correlation, onset and bass envelopes. The FFT bins remain at the most recent complete hop. Intermediate reads leave DSP state unchanged and occupy one replaceable slot. History, the waterfall, loudness gating, CSV and the offline renderer follow the original sample clock. An input gap starts a new epoch.
+
+`DisplayClock` sleeps against a monotonic deadline and can post at most one pending message. A fresh interval starts at dispatch, so a late UI cannot build a catch-up burst. Windows workers use private high-resolution waitable timers with a standard sleep fallback. No timer-period change affects the rest of the system. The UI clamps animation requests to 15–240 Hz, throttles inactive windows and selectively repaints Scope, Field, Loudness and VU on intermediate observations. Input events, window exposure and host repaints are independent. The footer counts accepted updates. It cannot measure how often the monitor scans out completed frames.
+
 ## Measurement methods
 
 | Measurement | Method and interpretation |
@@ -74,13 +80,13 @@ CSV uses UTF-8-compatible numeric text, a decimal point, chronological sample po
 
 ### Orbit motion and rendering
 
-Orbit is a presentation mode of the Field tile. The eight-module layout, plugin identity, audio callback, metering, stream packet, history and measured correlation retain their existing behavior. Version 1 workspace XML carries the view selection and the ring controls. Older files that omit the mode open in Orbit. The supplied Scope-and-Field preset explicitly selects the vectorscope.
+Orbit is a presentation mode of the Field tile. The eight-module layout, plugin identity, audio callback, metering, history and measured correlation retain their existing behavior. Version 1 workspace XML carries the view selection and the ring controls. Older files that omit the mode open in Orbit. The supplied Scope-and-Field preset explicitly selects the vectorscope.
 
 The presentation code reads a published analysis frame. `OrbitMotion.h` groups the 240 log spectrum levels into 32 peak bands, tracks their attacks and positive changes and samples the resulting smooth envelopes periodically around the ring. The 24 ms L/R trace provides local level, channel balance and relative side energy. The bass envelope, onset strength, high-frequency share and display sensitivity control the pulse and shape. These are mappings for the illustration. Angle does not encode calibrated phase, pitch or source direction.
 
 Sample position controls the update interval. A repeated frame cannot advance the animation. A new stream, seek, rate change or gap over 450 ms resets the state. Silence releases to a static dim ring and the host clears the display after input loss. Low angular orders create the broad wobble. Higher orders mix with the smooth spectral envelope. Every one of 512 angular samples has a positive, bounded radius, two offsets for folded material and one brightness. Wrapping angular interpolation closes the rim at the seam. Compression near the edge preserves space for the highlights.
 
-`Orbit.cpp` uploads these values and a continuous palette in a 512 × 2 RGBA32F texture. One GLSL fragment pass calculates distance to the rim, corrects for local slope, shades the folded material and limits bloom. The CPU fallback caches polar coordinates and calculates the normal once per angular interval. The star field is generated once per size and the sparks are batched into paths. The centre mark can be disabled. The small tile retains a live numerical correlation reading. The full-window view hides the instruments without changing the saved layout.
+`Orbit.cpp` uploads these values and a continuous palette in a 512 × 2 RGBA32F texture. The second texture row carries colour plus a precomputed normal factor. A fragment reads two texels with linear filtering, corrects distance to the rim, shades the folded material and limits bloom. Texture size is checked at allocation. The CPU fallback caches polar coordinates and shares the per-sector normal calculation. The star field is generated once per size and the sparks are batched into paths. The centre mark can be disabled. The small tile retains a live numerical correlation reading. The full-window view hides the instruments without changing the saved layout.
 
 `spectra_orbit_render` uses the same C++ analyzer, motion model and CPU rasterizer. It processes each complete analysis hop regardless of output frame rate, pads the final partial hop with zeros, and writes video only. The encoder muxes the source recording separately. Export is synchronous and has no frame skipping. A live viewer can skip publications under load, so the two renderings may differ slightly. The black option produces opaque RGB for additive or screen compositing.
 
@@ -98,13 +104,13 @@ The direction ring uses the selected time window and 72 angular sectors. Horizon
 
 **Auto range.** The largest displayed absolute sample targets 86% of scope scale. The maximum smoothed mid/side radius after horizontal spread targets 89% of field scale. Each gain is limited to 0.25×–32×. Larger peaks reduce gain immediately. Gain recovers at 1.65 octaves per second after 180 ms. Display peaks below −70 dBFS hold gain. A half-second gap permits immediate reacquisition. A change to the display projection resets auto range even during Hold.
 
-**Faceplates.** Each module caches its faceplate at display scale, up to 2×. The shell uses directional grain, a chamfered rim and a reflected edge. The glass has a stationary reflection under the graticule. A change of finish, theme, accent, scale or geometry rebuilds the affected cache on the GUI side.
+**Backgrounds.** Each module caches its sky, stars and gradient rim at up to 2× display scale. Cloud noise is calculated at quarter resolution. The glass has a stationary reflection under the grid. Geometry or palette changes invalidate the cache. The Orbit theme and Reactive theme use the same four colour stops as the ring. Warning colours stay independent.
 
 ## Capture and local link
 
 WASAPI opens the default multimedia **render** endpoint in shared loopback mode, reads the endpoint mix format and handles PCM, IEEE float and silent packets. It reopens after invalidation or a change of default endpoint. On devices with more than two channels it measures the first pair. The source menu also offers capture devices using JUCE. Audio files are read on a paced worker with no audio output.
 
-The optional link uses four IPv4 loopback UDP slots on ports 39451–39454. Format version, payload length, sender identity and sequence precede the fixed-size measurement snapshot. Receiver and sender must use compatible builds. The receiver checks numeric fields and discards stale or malformed packets. The sender transmits spectra, decimated display traces and measurement values. Rendering remains local. The receiving desktop follows the insert’s FFT, trigger and reset state.
+The optional link uses four IPv4 loopback UDP slots on ports 39451–39454. Format version, payload length, sender identity and sequence precede the fixed-size measurement snapshot. Receiver and sender must use compatible builds. The receiver checks numeric fields and discards stale or malformed packets. The sender transmits spectra, decimated display traces and measurement values. Version 1 packets carry complete hops. Version 2 carries optional intermediate snapshots, which older receivers ignore. Rendering remains local. The receiving desktop follows the insert’s FFT, trigger and reset state.
 
 A very long integrated session stores approximately ten double-precision block powers per second, around 0.29 MB per hour before vector capacity overhead. After the first second, the relative-gate scan runs once per second on the worker. A measurement reset releases the accumulated history.
 

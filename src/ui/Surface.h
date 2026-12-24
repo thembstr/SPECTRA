@@ -10,7 +10,7 @@ class Surface {
 
   private:
     juce::Image image;
-    int oldTheme = -1, oldAccent = -1, oldModule = -2;
+    int oldTheme = -1, oldAccent = -1, oldRamp = -1, oldModule = -2;
     float oldFinish = -1, oldScale = 0;
 };
 } // namespace spectra

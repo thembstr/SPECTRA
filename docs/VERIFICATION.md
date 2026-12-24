@@ -1,35 +1,28 @@
-# SPECTRA 0.6.0 verification
+# SPECTRA 0.7.0 verification
 
-The screenshots in this release were captured from the running Linux Desktop application, using its file input and a virtual X11 display with Mesa software OpenGL. The video was rendered offline with the same analyzer and Orbit software renderer using the included original 48 kHz stereo WAV, Afterlight.
+The new [Studio](images/Studio-0.7.0.png) and [Strip](images/Strip-0.7.0.png) captures show the running Linux application reading the bundled Afterlight WAV under X11 with Mesa software OpenGL. The images were captured with adaptive reduction off. Earlier screenshots are labelled by version.
 
-## Checked in this release
+## Reproducible checks
 
-| Check | Outcome |
+| Area | Result |
 | --- | --- |
-| Windows x64 | Cross-compiled the Release desktop EXE, VST3 bundle, WAV renderer and diagnostics with LLVM-MinGW Clang 21.1.0-rc2. Inspected the x86-64 format, DLL imports and VST3 factory, initialization and exit exports. [Static inspection](testing/windows-static-0.6.0.txt) |
-| Linux x86-64 | Built the desktop app, VST3 and renderer with GCC 14.2 and bundled JUCE 7.0.12. [All 18 CTest checks passed](testing/ctest-0.6.0.txt), including the FFmpeg reference, local measurement link and UI tests. |
-| Linux VST3 | [pluginval at strictness 10](testing/pluginval-0.6.0.txt) passed. The [in-process test host](testing/host-0.6.0.txt) verified 192 processing calls, mono and stereo, float and double, four sample rates, six block sizes and zero reported latency. |
-| Portable DSP | [11 checks passed with AddressSanitizer and UndefinedBehaviorSanitizer](testing/sanitizers-0.6.0.txt). LeakSanitizer could not initialize on this runner. Leak checks were disabled for the rerun. |
-| Motion | Measured 62 Hz and 9.3 kHz tones at 44.1, 48 and 96 kHz with mono and opposite-phase inputs. Tested attack, release, sensitivity, silence, stream reset, the wrap seam, bounded radii and frozen frames. |
-| Graphics | Checked 720 radial scans for gaps, the open centre, palette changes and repeated pixels on a frozen software frame. Captured the GLSL ring and checked the two full-window Hold captures for exact pixel agreement. Verified [window sizes](testing/geometry-0.6.0.txt) for Strip → Orbit → Strip and Phone → Orbit → Phone → Strip. |
-| Export | Decoded the 15-second H.264/AAC preview end to end. Both tracks are 15 s and video has 900 frames at 1280 × 720. Verified identical raw output on repeat, two presets, portrait dimensions, odd row widths, mono input ending between frames and error handling. |
+| Native Linux | [20 CTest checks passed](testing/ctest-0.7.0.txt) including FFmpeg reference comparison, DSP, rendering, workspace persistence, export, two-process measurements and a closed-editor VST3 link. |
+| VST3 | [pluginval strictness 10](testing/pluginval-0.7.0.txt) passed. The [host test](testing/live-0.7.0.txt) verified 192 processing calls at four rates and six block sizes, mono and stereo, float and double, separate and in-place buffers, zero reported latency. |
+| Live sync | [Tests](testing/live-0.7.0.txt) compared the faster path to baseline full frames, preserved chronological history, exercised a delayed message loop and checked the 240 Hz ceiling. See [timing and limits](PERFORMANCE.md). |
+| Graphics | Rendered signal and silent frames, checked curve spread, channel count and trace width, held-frame equality, palette switching, 720 radial scans, gain sensitivity, a measured spectrum crest and portrait restoration. |
+| Portable core | [12 tests passed](testing/sanitizers-0.7.0.txt) with AddressSanitizer and UndefinedBehaviorSanitizer. Leak detection was disabled on this runner. |
+| Windows x64 | [Cross-build inspection](testing/windows-static-0.7.0.txt) checked x86-64 PE binaries, DLL imports and VST3 exports. [Windows CI](https://github.com/thembstr/SPECTRA/actions/workflows/windows.yml) performs a separate native Visual Studio build and runs the test host and editor before packaging. |
+| Apple Silicon | [macOS CI](https://github.com/thembstr/SPECTRA/actions/workflows/mac.yml) builds arm64 app and plugin bundles, runs CTest and checks ad-hoc signatures. See the run for the relevant commit for its result. |
 
-## Known limits
+## Limits and open checks
 
-- The unsigned Windows binaries and command files were built or packaged on Linux. No native Windows run, FL Studio scan, physical loopback, ASIO, mixed-DPI or click-through test was performed for this release. The Mac build requires local compilation and has not been run here. The previous release’s Wine results apply only to 0.5.1.
-- Real GPU frame pacing and long sessions remain unmeasured. Software rendering at large sizes and a busy virtual display can delay key handling. In a plugin host that captures shortcuts, use the tile menu or double-click. **Esc** exits one layer at a time.
-- Orbit replaces the initial field display in older workspaces without a mode setting. Press **V** for calibrated phase inspection and select **1×** horizontal spread to read angles. Ring geometry and spark locations are artistic mappings. They do not represent measured directions, tempo or identified musical instruments.
-- File input analyzes silently in Desktop. For a live mix, select a shared output or use the VST3 link with one sender per slot. The exporter accepts mono or stereo WAV. It uses software rendering, caps its ring raster at 1200 pixels, and requires an external encoder to make an MP4. For long exports, check free space before starting.
-- True peak uses a 4× estimate and loses accuracy near Nyquist. Loudness has no formal certification. The sub-bass fundamental can be a harmonic. Transient and sustained envelopes describe the mixture. The local link can drop observations under high load.
+- No FL Studio scan, physical WASAPI or ScreenCaptureKit capture, ASIO rig, click-through, mixed-DPI or hardware GPU benchmark has been verified for this version. The desktop file reader analyzes silently. Use plugin Link for exclusive DAW outputs.
+- The release is a preview. Windows executables are unsigned. Mac builds have ad-hoc signatures only. A physical display may present fewer frames than the UI dispatches. Multiple editor windows each have a cap.
+- True peak is a 4× estimate with reduced accuracy near Nyquist. Loudness has no formal certification. The bass estimate can identify a harmonic or deliberately remain blank. Transients and sustained energy describe the full mix. Orbit maps signals artistically. Use **V** for phase and 1× spread for unscaled angles.
+- The loopback link is best effort. Use one sender per slot. Snapshots can be skipped when overloaded. Heavy GPU load or software rendering can delay input handling or trigger reduced effects.
 
-## Reproduce
+## Repeat locally
 
-See the [build and operation guide](../README.md). On Windows, run `Check-SPECTRA.cmd` in the extracted package. For a device check, play a quiet 1 kHz tone through the selected shared output and run `checks\spectra_loopback_probe.exe 1000`. The file-input check below works without live capture.
+Run `Check-SPECTRA.cmd` from a Windows package. Run `checks\spectra_loopback_probe.exe 1000` while playing a quiet 1 kHz test signal through a shared output to check that device. For a device-free test, launch `"SPECTRA Desktop.exe" --fresh --studio --file "Samples\Afterlight.wav" --loop --fps 120`. Press **O** for Orbit, **Space** to hold, **Esc** to return. The [README](../README.md) includes source builds and plugin installation.
 
-```bat
-"SPECTRA Desktop.exe" --fresh --orbit --file "Samples\Afterlight.wav" --loop
-```
-
-Use **Space** to freeze, then resume. Use **Esc** to return and **V** to switch views. On Linux, run CTest under an active X display. Python 3 enables the export test. The independent reference also requires FFmpeg.
-
-[0.5.1 validation](VERIFICATION-0.5.1.md) · [0.5.0 validation](VERIFICATION-0.5.0.md) · [Earlier results](VERIFICATION-HISTORY.md)
+[Previous release checks](VERIFICATION-0.6.0.md)

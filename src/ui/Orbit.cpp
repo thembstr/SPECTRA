@@ -71,13 +71,12 @@ void Renderer::background(Graphics& g, Box b, bool stage, float opacity) {
 void Renderer::prepare(const Settings& s) {
     motion.render(rays, s);
     // Continuous palettes. Keep the most saturated colours in the translucent fabric.
-    constexpr Colour3 swatches[][4] = {
-        {{.005f, .95f, .94f}, {.04f, .38f, 1.f}, {.48f, .11f, 1.f}, {1.f, .13f, .65f}},
-        {{.02f, 1.f, .44f}, {.02f, .99f, .86f}, {.01f, .61f, 1.f}, {.22f, .24f, 1.f}},
-        {{1.f, .18f, .33f}, {1.f, .41f, .06f}, {1.f, .68f, .04f}, {1.f, .92f, .38f}},
-        {{.79f, .82f, .93f}, {.99f, 1.f, 1.f}, {.65f, .79f, .96f}, {.8f, .92f, 1.f}},
-        {{.94f, .99f, .07f}, {.41f, 1.f, .05f}, {.12f, .94f, .32f}, {.015f, .98f, .79f}}};
-    auto c = swatches[std::clamp(s.colour, 0, 4)];
+    const auto& stops = ramp(s.colour);
+    std::array<Colour3, 4> c;
+    for (int i = 0; i < 4; ++i) {
+        const Colour stop(stops[i] | 0xff000000u);
+        c[i] = {stop.getFloatRed(), stop.getFloatGreen(), stop.getFloatBlue()};
+    }
     const float t = float(std::fmod(motion.travel, 100. * turn));
     for (int i = 0; i < sectors; ++i) {
         const float a = turn * i / sectors;
@@ -87,6 +86,11 @@ void Renderer::prepare(const Settings& s) {
         const int j = std::min(int(f), 2);
         const auto u = c[j], v = c[j + 1];
         hues[i] = {std::lerp(u.r, v.r, f - j), std::lerp(u.g, v.g, f - j), std::lerp(u.b, v.b, f - j)};
+    }
+    // The normal depends on the angular interval, independent of distance from the centre.
+    for (int i = 0; i < sectors; ++i) {
+        const float r = rays[i].radius, next = rays[(i + 1) % sectors].radius;
+        normals[i] = 1.f / std::sqrt(1.f + sq((next - r) * sectors / turn / std::max(.3f, r)));
     }
 }
 
@@ -104,18 +108,14 @@ void Renderer::cpu(Graphics& g, Box b, float glow, float silk, bool coarse, floa
     }
     const float pixel = std::max(2.f / n, .0023f), active = motion.drive;
     const float strands = std::clamp(n * .038f, 4.f, 24.f);
-    // The normal depends on the angular interval, independent of distance from the centre.
-    std::array<float, sectors> normals;
-    for (int i = 0; i < sectors; ++i) {
-        const float r = rays[i].radius, next = rays[(i + 1) % sectors].radius;
-        normals[i] = 1.f / std::sqrt(1.f + sq((next - r) * sectors / turn / std::max(.3f, r)));
-    }
+    const float invPixel = 1.f / pixel;
+    const float invMesh = invPixel / strands;
     Image::BitmapData img(colourImage, Image::BitmapData::writeOnly);
     for (int y = 0; y < n; ++y) {
         auto row = reinterpret_cast<PixelARGB*>(img.getLinePointer(y));
         for (int x = 0; x < n; ++x) {
             const auto [rho, k] = polar[y * n + x];
-            if (rho > 1.f || rho < .10f) {
+            if (rho > 1.f || rho < .14f) {
                 row[x].setARGB(0, 0, 0, 0);
                 continue;
             }
@@ -128,20 +128,21 @@ void Renderer::cpu(Graphics& g, Box b, float glow, float silk, bool coarse, floa
             const float fold = blend(a.fold, b1.fold);
             const float fringe = blend(a.fringe, b1.fringe);
             const float dist = std::abs(d) * normals[i];
-            const float core = unit(1.24f - dist / pixel);
+            const float core = unit(1.24f - dist * invPixel);
             const float halo =
                 glow * (1.14f * bell(dist / .010f) + .46f * bell(dist / .046f) + .17f * bell(d / .165f));
-            auto fabric = [&](float width, float count) {
+            auto fabric = [&](float width, float count, float factor) {
                 if (d * width <= 0 || std::abs(d) >= std::abs(width))
                     return 0.f;
                 const float v = d / width;
                 const float z = fract((v + .18f * v * (1 - v)) * count);
-                const float mesh =
-                    unit(1.f - std::abs(z - .5f) * 5.3f) * unit(std::abs(width) / (pixel * count) - .3f);
+                const float mesh = unit(1.f - std::abs(z - .5f) * 5.3f) * unit(std::abs(width) * factor - .3f);
                 return std::min(1.f, v * (1.f - v) * 12.f) * (.15f + .35f * sq(1 - v) + .44f * mesh) +
                        .5f * bell((v - .94f) * 23);
             };
-            const float veil = silk * (fabric(fold, strands) + .78f * fabric(fringe, strands * .72f));
+            const float veil = silk <= 0 ? 0.f
+                                         : silk * (fabric(fold, strands, invMesh) +
+                                                   .78f * fabric(fringe, strands * .72f, invMesh / .72f));
             const float fade = unit((1 - rho) * 10) * unit((rho - .14f) * 7);
             const float intensity = fade * (.12f + .88f * active) * (.57f + .65f * heat);
             const float colour = intensity * (1.6f * core + halo + veil);
@@ -175,14 +176,13 @@ float fabric(float d,float w,float n,float pix){
 void main(){
     vec2 pos=(pixelPos + screenBounds.xy - region.xy)/region.zw*2.0-1.0;
     float rho=length(pos);
-    if(rho>1.0 || rho<.10){gl_FragColor=vec4(0.0);return;}
+    if(rho>1.0 || rho<.14){gl_FragColor=vec4(0.0);return;}
     float angle=atan(pos.y,pos.x)/6.28318530718+.5/512.0;
     vec4 ray=texture2D(orbitData,vec2(angle,.25));
-    vec3 hue=texture2D(orbitData,vec2(angle,.75)).rgb;
-    float dr=texture2D(orbitData,vec2(angle+.5/512.0,.25)).r-texture2D(orbitData,vec2(angle-.5/512.0,.25)).r;
+    vec4 tint=texture2D(orbitData,vec2(angle,.75));
+    vec3 hue=tint.rgb;
     float d=rho-ray.x;
-    float slope=dr*81.48733/max(.3,ray.x);
-    float dist=abs(d)*inversesqrt(1.0+slope*slope);
+    float dist=abs(d)*tint.a;
     float pix=max(2.0/region.z,.0023);
     float n=clamp(region.z*.038,4.0,24.0);
     float core=unit1(1.24-dist/pix);
@@ -197,6 +197,7 @@ void main(){
 struct Texture final : ReferenceCountedObject {
     OpenGLGraphicsContextCustomShader program{fragment};
     GLuint id = 0;
+    bool valid = false;
     ~Texture() override {
         if (id)
             glDeleteTextures(1, &id);
@@ -209,7 +210,7 @@ bool Renderer::gpu(Graphics& g, Component& owner, Box plot, float glow, float si
     auto* ctx = OpenGLContext::getCurrentContext();
     if (!ctx || !ctx->getTargetComponent())
         return false;
-    constexpr auto key = "SPECTRA.Orbit.1";
+    constexpr auto key = "SPECTRA.Orbit.2";
     auto* handle = static_cast<Texture*>(ctx->getAssociatedObject(key));
     if (!handle) {
         handle = new Texture();
@@ -224,7 +225,7 @@ bool Renderer::gpu(Graphics& g, Component& owner, Box plot, float glow, float si
     for (int i = 0; i < sectors; ++i) {
         data[i] = rays[i];
         auto c = hues[i];
-        data[i + sectors] = {c.r, c.g, c.b, 1};
+        data[i + sectors] = {c.r, c.g, c.b, normals[i]};
     }
     GLint previous = GL_TEXTURE0, binding = 0;
     glGetIntegerv(GL_ACTIVE_TEXTURE, &previous);
@@ -238,14 +239,15 @@ bool Renderer::gpu(Graphics& g, Component& owner, Box plot, float glow, float si
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, sectors, 2, 0, GL_RGBA, GL_FLOAT, nullptr);
+        GLint w = 0;
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &w);
+        handle->valid = w == sectors;
     } else
         glBindTexture(GL_TEXTURE_2D, handle->id);
-    GLint w = 0;
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &w);
-    if (w == sectors)
+    if (handle->valid)
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, sectors, 2, GL_RGBA, GL_FLOAT, data.data());
     ctx->extensions.glActiveTexture(GLenum(previous));
-    if (w == sectors) {
+    if (handle->valid) {
         handle->program.onShaderActivated = [&](OpenGLShaderProgram& s) {
             s.setUniform("orbitData", 2);
             s.setUniform("region", dest.getX(), dest.getY(), dest.getWidth(), dest.getHeight());
@@ -261,7 +263,7 @@ bool Renderer::gpu(Graphics& g, Component& owner, Box plot, float glow, float si
     ctx->extensions.glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, GLuint(binding));
     ctx->extensions.glActiveTexture(GLenum(previous));
-    return w == sectors;
+    return handle->valid;
 }
 void Renderer::dust(Graphics& g, Box b, const Settings& s, bool coarse) {
     if (motion.drive < .01f || s.sparks <= 0 || b.getWidth() < 100)
@@ -288,7 +290,11 @@ void Renderer::dust(Graphics& g, Box b, const Settings& s, bool coarse) {
         const auto pt = b.getCentre() + Point<float>(std::cos(a), std::sin(a)) * (radius * r);
         const int bucket = std::min(3, int(4 * light));
         const int hue = std::min(4, int(2.5f * (1 + std::cos(a))));
-        batches[4 * hue + bucket].addEllipse(pt.x - size * .5f, pt.y - size * .5f, size, size);
+        auto& batch = batches[4 * hue + bucket];
+        if (size < 1.6f)
+            batch.addRectangle(pt.x - size * .44f, pt.y - size * .44f, size * .88f, size * .88f);
+        else
+            batch.addEllipse(pt.x - size * .5f, pt.y - size * .5f, size, size);
     }
     for (int j = 0; j < 20; ++j) {
         const auto hue = hues[int(std::acos(-.8f + .4f * (j / 4)) / turn * sectors)];

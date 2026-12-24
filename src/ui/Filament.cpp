@@ -113,12 +113,16 @@ void draw(Graphics& g, const Path& path, Rectangle<float> plot, Colour ink, cons
     const auto base = ink.interpolatedWith(p.ink, .075f * signal).withAlpha(opacity);
     const auto hot = base.interpolatedWith(p.ink, .38f * w.filament * signal).withAlpha(opacity);
     if (w.filament > 0.f && signal > 0.f) {
-        ColourGradient colour(hot, plot.getCentreX(), plot.getY(), hot, plot.getCentreX(), plot.getBottom(),
-                              false);
-        colour.addColour(.22, base);
-        colour.addColour(.5, field ? base.interpolatedWith(p.ice, .36f * w.filament * signal)
-                                   : base.interpolatedWith(hot, .42f));
-        colour.addColour(.78, base);
+        // One luminous strand per channel. The colours meet only at bright
+        // highlights, never through a delayed or horizontally shifted path.
+        const bool right = ink == p.violet;
+        const auto tip =
+            base.interpolatedWith(right ? p.flare : p.ice, .64f * w.filament * signal).withAlpha(opacity);
+        ColourGradient colour(field ? tip : base, plot.getX(), plot.getY(), field ? base : tip, plot.getRight(),
+                              plot.getBottom(), false);
+        colour.addColour(.22, hot);
+        colour.addColour(.46, base);
+        colour.addColour(.71, field ? base.interpolatedWith(p.ice, .5f * w.filament * signal) : hot);
         g.setGradientFill(colour);
     } else
         g.setColour(base);
