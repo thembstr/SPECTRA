@@ -3,6 +3,7 @@
 #include <iostream>
 #include <functional>
 #include <cmath>
+#include <memory>
 
 using namespace spectra;
 using namespace juce;
@@ -80,16 +81,17 @@ int main(int argc, char** argv) {
     Controls controls;
     controls.feed = [&]() -> FrameStore& { return frames; };
     controls.source = [] { return String("SIMULATED SIGNAL"); };
-    Panel panel(workspace, controls);
-    panel.setSize(1440, 620);
-    panel.addToDesktop(0);
-    panel.setVisible(true);
+    // Panel owns a large history array; avoid the Windows default 1 MiB stack.
+    auto panel = std::make_unique<Panel>(workspace, controls);
+    panel->setSize(1440, 620);
+    panel->addToDesktop(0);
+    panel->setVisible(true);
     int failed = 0, shot = 0;
     const char* names[]{"01-Studio.png", "02-Desktop-strip.png", "03-Phone.png", "04-Orbit.png"};
     std::function<void()> capture;
     capture = [&] {
-        auto image = panel.createComponentSnapshot(panel.getLocalBounds(), true, 1.f);
-        if (!image.isValid() || image.getWidth() != panel.getWidth() || image.getHeight() != panel.getHeight()) {
+        auto image = panel->createComponentSnapshot(panel->getLocalBounds(), true, 1.f);
+        if (!image.isValid() || image.getWidth() != panel->getWidth() || image.getHeight() != panel->getHeight()) {
             failed = 5;
         } else {
             // A blank image should never be shipped as a verified preview.
@@ -115,22 +117,22 @@ int main(int argc, char** argv) {
         }
         if (shot == 1) {
             workspace.layout = 1;
-            panel.apply(workspace);
-            panel.setSize(1588, 191);
+            panel->apply(workspace);
+            panel->setSize(1588, 191);
         } else if (shot == 2) {
-            panel.setPhoneView(true);
-            panel.setSize(540, 960);
+            panel->setPhoneView(true);
+            panel->setSize(540, 960);
         } else {
-            panel.setPhoneView(false);
-            panel.setOrbitStage(true);
-            panel.setSize(1280, 720);
+            panel->setPhoneView(false);
+            panel->setOrbitStage(true);
+            panel->setSize(1280, 720);
         }
         frames.publish(telemetry(480 + shot * 8));
         Timer::callAfterDelay(140, capture);
     };
     Timer::callAfterDelay(160, capture);
     messages->runDispatchLoop();
-    panel.setVisible(false);
-    panel.removeFromDesktop();
+    panel->setVisible(false);
+    panel->removeFromDesktop();
     return failed;
 }
