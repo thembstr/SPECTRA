@@ -71,7 +71,7 @@ class Panel : public juce::Component {
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String toast;
     double toastUntil = 0;
-    DisplayClock clock{[this] { return animate(); }};
+    DisplayClock clock{[this](auto) { return animate(); }};
     int animate();
     void timerCallback();
     void commit();

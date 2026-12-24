@@ -4,13 +4,15 @@
 
 I wanted to see a kick push through a mix, watch the stereo field move and check loudness without losing my place in the DAW. SPECTRA puts those views in a strip below the mixer. Press **O** and the same audio drives a full-window plasma ring.
 
-C++20 · JUCE · OpenGL · Desktop + VST3 · GPL-3.0 · v0.7.0
+C++20 · JUCE · OpenGL · Desktop + VST3 · GPL-3.0 · v0.7.1
 
 [Downloads](https://github.com/thembstr/SPECTRA/releases) · [Windows setup](#install-and-listen-on-windows) · [Apple Silicon](#build-on-apple-silicon) · [Build from source](#build-on-windows) · [Test results](docs/VERIFICATION.md) · [Contribute](CONTRIBUTING.md)
 
 A stereo analysis instrument for Windows 11 x64 and Apple Silicon Macs (macOS 13 or later build target). The Desktop app starts as a bottom-edge strip. Windows captures the default playback device through WASAPI. On Mac, System output uses ScreenCaptureKit when permitted. The VST3 analyzes whichever FL Studio mixer channel hosts it. Both use the same eight instruments and display engine.
 
 ![SPECTRA 0.7.0 analyzing Afterlight in Studio](docs/images/Studio-0.7.0.png)
+
+[Desktop strip](#desktop-strip) · [Lagoon in portrait](docs/images/Phone-Lagoon.png) · [Solar with vectorscope](docs/images/Strip-Solar.png) · [Release checks](docs/VERIFICATION.md)
 
 ## Live response
 
@@ -20,7 +22,7 @@ A stereo analysis instrument for Windows 11 x64 and Apple Silicon Macs (macOS 13
 - For a fast VST3 link, set the desired limit in **both** the plugin and Desktop. A 128-sample block at 48 kHz spans 2.67 ms. A 512-sample block spans 10.67 ms, so a fast display will receive measurements in batches. Use the smallest audio buffer your session can sustain without dropouts.
 - Orbit, the scope, stereo field, peak bars and VU can use intermediate readings up to 240 times per second of audio. FFT and history still run at roughly 60 Hz. [How the clocks work](docs/PERFORMANCE.md)
 
-![Orbit full-window view, captured with Afterlight in 0.6.0](docs/images/Orbit-0.6.0.png)
+![Lagoon palette on the live Orbit stage](docs/images/Orbit-Lagoon.png)
 
 ## Open Orbit
 
@@ -102,13 +104,15 @@ For the VST3, copy the entire **SPECTRA.vst3** bundle to `~/Library/Audio/Plug-I
 
 ## Build on Apple Silicon
 
+Use a Git checkout or the 0.7.1 or newer offline source ZIP on macOS. The 0.7.0 Windows-packaged source ZIP has Windows line endings in the shell script. To repair that copy run `perl -pi -e 's/\r$//' packaging/Build-Mac.command` from the project directory.
+
 Run the following in the unpacked source on an Apple Silicon Mac with a current Xcode or Command Line Tools installation and CMake 3.22 or newer:
 
 ```sh
 bash packaging/Build-Mac.command
 ```
 
-The script builds arm64 Desktop and VST3, runs the native test suite, checks the binary architecture and bundles both products in `dist/SPECTRA-0.7.0-macOS-arm64.zip`. It does not install developer tools, add a plug-in to your DAW, or change macOS privacy permissions.
+The script builds arm64 Desktop and VST3, runs the native test suite, checks the binary architecture and bundles both products in `dist/SPECTRA-0.7.1-macOS-arm64.zip`. It does not install developer tools, add a plug-in to your DAW, or change macOS privacy permissions.
 
 ## Operate the workspace
 

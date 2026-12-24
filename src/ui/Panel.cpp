@@ -105,7 +105,7 @@ Panel::Panel(Workspace w, Controls c) : ws(std::move(w)), control(std::move(c)) 
     settingsButton.onClick = [this] { openSettings(); };
     delta.reserve(1920);
     commit();
-    clock.start();
+    clock.start(control.desktop);
 }
 Panel::~Panel() {
     clock.stop();

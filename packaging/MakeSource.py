@@ -26,13 +26,15 @@ def package(output):
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp) / "source.zip"
-        check_output(["git", "archive", "--format=zip", "--prefix=SPECTRA/",
+        check_output(["git", "-c", "core.autocrlf=false", "archive", "--format=zip", "--prefix=SPECTRA/",
                       "-o", str(stage), "HEAD"], cwd=ROOT)
         with ZipFile(stage, "a") as f:
             f.writestr("SPECTRA/" + JUCE, archive, compress_type=ZIP_STORED)
         with ZipFile(stage) as f:
             if f.testzip() or "SPECTRA/CMakeLists.txt" not in f.namelist():
                 raise ValueError("Incomplete source package")
+            if not f.read("SPECTRA/packaging/Build-Mac.command").startswith(b"#!/bin/bash\n"):
+                raise ValueError("The macOS build script must use Unix newlines")
         stage.replace(output)
     print(output)
 

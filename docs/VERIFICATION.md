@@ -1,8 +1,14 @@
-# SPECTRA 0.7.0 verification
+# SPECTRA 0.7 verification
 
 The new [Studio](images/Studio-0.7.0.png) and [Strip](images/Strip-0.7.0.png) captures show the running Linux application reading the bundled Afterlight WAV under X11 with Mesa software OpenGL. The images were captured with adaptive reduction off. Earlier screenshots are labelled by version.
 
-## Reproducible checks
+## Platform checks
+
+The [native Windows 0.7.0 build](https://github.com/thembstr/SPECTRA/actions/runs/51571220842) passed all 20 checks on Windows Server 2022, including the VST3 editor and passthrough host. Its two ZIPs passed archive inspection and all 12 binary hashes matched. The 0.7.1 patch changes Windows runtime linkage, retains Unix line endings in offline source packages, and schedules Linux desktop animation alongside keyboard input. See the [current Windows workflow](https://github.com/thembstr/SPECTRA/actions/workflows/windows.yml) for each build's result.
+
+On a heavily loaded X11 virtual desktop, the original scheduler sometimes delayed keyboard input. With the one-shot timer integrated into Linux event polling, the same scripted run at the maximum setting switched to vectorscope and back, expanded Orbit, held two identical frames and restored the 1588 × 191 strip. Portrait occupied 549 × 976 and returned to the exact strip bounds after two Esc presses. Host-specific input latency is still unmeasured.
+
+## Reproducible checks for 0.7.0
 
 | Area | Result |
 | --- | --- |

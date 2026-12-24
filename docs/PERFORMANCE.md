@@ -1,4 +1,4 @@
-# SPECTRA 0.7.0 timing
+# SPECTRA 0.7 timing
 
 ## Live mode
 
@@ -15,6 +15,18 @@ These are separate measurements on a shared Linux x86-64 test host.
 [Live checks](testing/live-0.7.0.txt) · [Strip](images/Strip-0.7.0.png) · [Studio](images/Studio-0.7.0.png)
 
 Run `spectra_live_test` and `spectra_clock_test` for the first two checks. For the strip use `"SPECTRA Desktop.exe" --fresh --file "Samples/Afterlight.wav" --loop --strip --software --fps 240`. Omit `--software` for OpenGL. Compare with the same audio, effect settings, window size and hardware. The screen refresh rate, compositor, host block size and source delivery cadence all matter.
+
+## How block size affects delivery
+
+Build the optional benchmark with `cmake --build build/core --config Release --target spectra_live_benchmark`. Run the executable on an otherwise idle machine. It delivers stereo tones, noise and impulses as five seconds of real-time 48 kHz blocks for each configuration. A polling consumer reads the newest snapshot and drains history. Elapsed times begin just before the producer submits the block containing the observation and end when the consumer reads the result. They exclude buffering before submission, UI dispatch, drawing and screen presentation.
+
+| Limit | Block size | Fresh snapshots per second | Median delay | 95th percentile |
+| ---: | ---: | ---: | ---: | ---: |
+| 60 | 128 | 60.0 | 1.273 ms | 2.407 ms |
+| 240 | 128 | 231.4 | 0.630 ms | 1.712 ms |
+| 240 | 512 | 124.8 | 0.626 ms | 1.334 ms |
+
+Every run preserved all 300 history rows and dropped zero input samples. Multiple intermediate measurements can arrive during one host block. The newest replaces earlier observations before the reader wakes. A larger buffer can therefore reduce the number of distinct observations visible to the consumer. These are [single-run Linux measurements](testing/analysis-delivery-0.7.txt) on the 0.7 engine. Scheduling and polling accuracy vary by system.
 
 ## Offline renderer
 
