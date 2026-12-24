@@ -1,0 +1,40 @@
+SPECTRA 0.5.0 / Windows x64 runtime checks
+LLVM-MinGW cross-build. Wine 10 in a QEMU x86-64 Linux guest.
+Software window rendering and virtual playback endpoint.
+
+Process exit codes (0 = success)
+HOST_STATUS=0
+PAINT_STATUS=0
+WORKSPACE_STATUS=0
+DSP_STATUS=0
+LINK_STATUS=0
+SEND_STATUS=0
+RECEIVE_STATUS=0
+EDITOR_STATUS=0
+LOOPBACK_STATUS=0
+VALIDATOR_STATUS=0
+
+VST3 host: 192 calls, mono and stereo, float and double, latency 0, bit-exact passthrough.
+Editor attached at 1160x480, messages dispatched, editor detached.
+Pluginval in process, strictness 5, GUI enabled: SUCCESS.
+Closed-editor VST3 link: 60.0433 Hz, -15.2732 dBFS RMS, correlation -1.
+WASAPI: 1000 Hz playback, 48000 Hz virtual endpoint, strongest band 1018.93 Hz.
+
+The first desktop shortcut timing check returned different framebuffers.
+A dedicated run used a focused window, spaced input and settled captures.
+cmp returns 0 for identical pixels and 1 for a changed framebuffer.
+Expected sequence 0 1 0 1, first button then keyboard.
+BUTTON_HOLD_EQUAL=0
+BUTTON_RESUME_SAME=1
+KEY_HOLD_EQUAL=0
+KEY_RESUME_SAME=1
+
+SHA-256 of the tested applications and packaged diagnostic programs
+20cb50ada8afcce93573b373c003d061867404638395159aee8ade0990d1d388  SPECTRA Desktop.exe
+808c661cf72767d2d3c8473890683c7a01f454b80000310362e49ea3c3c1a396  SPECTRA.vst3/Contents/x86_64-win/SPECTRA.vst3
+c432527876c41b96b2be1b5ccd3cf3b9f26e7d870f18510d1609df629d469a6d  spectra_link_test.exe
+0b490c57015eae4d6b4c21b689ad60be463ad31789b3d8c8e53f35c491dfa29d  spectra_loopback_probe.exe
+09c391c63221c3cad9d940367efa3d8cd84051f0461e866cc610c541caf72bfb  spectra_phosphor_test.exe
+437d9fd0bd4320e36d21c8a5a226bb20dd4fed73252212b527cea03739bc40ba  spectra_tests.exe
+a9542aa3207ff6fa891af7cf0627d23ff8d00b87b5fea46a2b211e24087b5b05  spectra_vst_host.exe
+fd3455678938e4a843a6c474affada6d0b8a6f4a9033592c79dc462c91891d32  spectra_workspace_test.exe

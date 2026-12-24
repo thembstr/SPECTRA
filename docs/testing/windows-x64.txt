@@ -1,0 +1,26 @@
+SPECTRA 0.3.0 / Windows runtime checks
+Wine 10 x64, QEMU, virtual stereo playback endpoint, X11 framebuffer.
+Zero indicates success.
+
+WINE_STATUS=0
+HOST_STATUS=0
+BEAM_STATUS=0
+EDITOR_STATUS=0
+PLUGIN_SEND_STATUS=0
+PLUGIN_RECEIVE_STATUS=0
+PRESET_STATUS=0
+LINK_STATUS=0
+DSP_STATUS=0
+IPC_STATUS=0
+WASAPI_STATUS=0
+HOLD_EQUAL_STATUS=0
+RESUME_CHANGED_STATUS=0
+VALIDATOR_STATUS=0
+Windows VST3 editor attached at 1160x480
+PASS Windows VST3 editor attach, message dispatch and detach
+PASS closed-editor VST3 link: 60.0433 Hz, -15.2862 dBFS RMS, correlation -1
+PASS render-endpoint loopback: System output, 48000 Hz, measured 1018.93 Hz, L RMS -27.7849 dBFS
+
+SHA-256 of tested release binaries:
+81fae446820cc2ea5c2157a1f33f28ab961dedd3c038e34190ae421ee1da1a54  SPECTRA Desktop.exe
+b21b93b63205b88d29e9a3d768f5ba555e33777e3abaf96296e0a457f0d27c27  SPECTRA.vst3

@@ -1,0 +1,26 @@
+Internal ctest changing into directory: build/san
+Test project build/san
+      Start  1: ffmpeg_reference
+      Start  2: dsp_silence
+ 1/10 Test  #2: dsp_silence ......................   Passed    1.13 sec
+      Start  3: dsp_calibration
+ 2/10 Test  #1: ffmpeg_reference .................   Passed    4.03 sec
+      Start  4: dsp_spectrum
+ 3/10 Test  #3: dsp_calibration ..................   Passed    3.27 sec
+      Start  5: dsp_packed
+ 4/10 Test  #5: dsp_packed .......................   Passed    0.03 sec
+      Start  6: dsp_stereo
+ 5/10 Test  #6: dsp_stereo .......................   Passed    0.94 sec
+      Start  7: dsp_intersample
+ 6/10 Test  #4: dsp_spectrum .....................   Passed    1.75 sec
+      Start  8: dsp_gate
+ 7/10 Test  #7: dsp_intersample ..................   Passed    0.41 sec
+      Start  9: dsp_transients
+ 8/10 Test  #9: dsp_transients ...................   Passed    2.04 sec
+      Start 10: dsp_queue
+ 9/10 Test #10: dsp_queue ........................   Passed    0.05 sec
+10/10 Test  #8: dsp_gate .........................   Passed    2.26 sec
+
+100% tests passed, 0 tests failed out of 10
+
+Total Test time (real) =   8.04 sec

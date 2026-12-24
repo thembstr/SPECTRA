@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SPECTRA version="1" layout="0" orbitView="0" spread="2" curve="2" fieldMs="12" scopeView="0" autoScope="1" autoField="1">
+  <Module id="0" shown="0"/>
+  <Module id="1" shown="1" weight="1.35"/>
+  <Module id="2" shown="1" weight="1"/>
+  <Module id="3" shown="0"/>
+  <Module id="4" shown="0"/>
+  <Module id="5" shown="0"/>
+  <Module id="6" shown="0"/>
+  <Module id="7" shown="0"/>
+</SPECTRA>

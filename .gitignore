@@ -1,0 +1,12 @@
+build*/
+out/
+.vs/
+*.user
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+.vscode/
+dist/
+*.log
+/third_party/JUCE-*.tar.gz

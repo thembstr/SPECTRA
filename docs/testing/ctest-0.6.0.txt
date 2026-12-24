@@ -1,0 +1,42 @@
+Internal ctest changing into directory: build/linux
+Test project build/linux
+      Start  2: ffmpeg_reference
+      Start 16: vst3_to_desktop_link
+ 1/18 Test #16: vst3_to_desktop_link .............   Passed    1.87 sec
+      Start 15: loopback_processes
+ 2/18 Test  #2: ffmpeg_reference .................   Passed    2.76 sec
+      Start 17: phosphor_rendering
+ 3/18 Test #15: loopback_processes ...............   Passed    1.17 sec
+      Start 13: loopback_link
+ 4/18 Test #17: phosphor_rendering ...............   Passed    0.50 sec
+      Start  1: orbit_motion
+ 5/18 Test  #1: orbit_motion .....................   Passed    0.18 sec
+      Start  4: dsp_calibration
+ 6/18 Test  #4: dsp_calibration ..................   Passed    0.33 sec
+      Start  9: dsp_gate
+ 7/18 Test  #9: dsp_gate .........................   Passed    0.15 sec
+      Start 10: dsp_transients
+ 8/18 Test #13: loopback_link ....................   Passed    1.08 sec
+      Start  7: dsp_stereo
+ 9/18 Test #10: dsp_transients ...................   Passed    0.21 sec
+      Start  5: dsp_spectrum
+10/18 Test  #7: dsp_stereo .......................   Passed    0.10 sec
+      Start  3: dsp_silence
+11/18 Test  #5: dsp_spectrum .....................   Passed    0.10 sec
+      Start  8: dsp_intersample
+12/18 Test  #8: dsp_intersample ..................   Passed    0.04 sec
+      Start 12: vst3_null_test
+13/18 Test  #3: dsp_silence ......................   Passed    0.07 sec
+      Start  6: dsp_packed
+14/18 Test  #6: dsp_packed .......................   Passed    0.01 sec
+      Start 18: workspace_persistence
+15/18 Test #18: workspace_persistence ............   Passed    0.01 sec
+      Start 11: dsp_queue
+16/18 Test #12: vst3_null_test ...................   Passed    0.05 sec
+      Start 14: orbit_export
+17/18 Test #11: dsp_queue ........................   Passed    0.01 sec
+18/18 Test #14: orbit_export .....................   Passed    0.27 sec
+
+100% tests passed, 0 tests failed out of 18
+
+Total Test time (real) =   4.59 sec

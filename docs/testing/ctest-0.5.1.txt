@@ -1,0 +1,38 @@
+Internal ctest changing into directory: build/linux
+Test project build/linux
+      Start  1: ffmpeg_reference
+      Start 14: vst3_to_desktop_link
+      Start  3: dsp_calibration
+ 1/16 Test  #3: dsp_calibration ..................   Passed    0.24 sec
+      Start  8: dsp_gate
+ 2/16 Test  #8: dsp_gate .........................   Passed    0.12 sec
+      Start  4: dsp_spectrum
+ 3/16 Test  #4: dsp_spectrum .....................   Passed    0.17 sec
+      Start 15: phosphor_rendering
+ 4/16 Test #15: phosphor_rendering ...............   Passed    0.31 sec
+      Start  6: dsp_stereo
+ 5/16 Test  #6: dsp_stereo .......................   Passed    0.14 sec
+      Start  2: dsp_silence
+ 6/16 Test  #2: dsp_silence ......................   Passed    0.09 sec
+      Start  9: dsp_transients
+ 7/16 Test  #9: dsp_transients ...................   Passed    0.28 sec
+      Start  7: dsp_intersample
+ 8/16 Test  #7: dsp_intersample ..................   Passed    0.07 sec
+      Start 11: vst3_null_test
+ 9/16 Test #11: vst3_null_test ...................   Passed    0.05 sec
+      Start 10: dsp_queue
+10/16 Test #10: dsp_queue ........................   Passed    0.02 sec
+      Start  5: dsp_packed
+11/16 Test  #5: dsp_packed .......................   Passed    0.01 sec
+      Start 16: workspace_persistence
+12/16 Test #16: workspace_persistence ............   Passed    0.01 sec
+13/16 Test #14: vst3_to_desktop_link .............   Passed    1.93 sec
+      Start 13: loopback_processes
+14/16 Test  #1: ffmpeg_reference .................   Passed    2.98 sec
+15/16 Test #13: loopback_processes ...............   Passed    1.24 sec
+      Start 12: loopback_link
+16/16 Test #12: loopback_link ....................   Passed    1.24 sec
+
+100% tests passed, 0 tests failed out of 16
+
+Total Test time (real) =   4.42 sec

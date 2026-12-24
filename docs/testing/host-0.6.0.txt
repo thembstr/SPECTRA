@@ -1,0 +1,1 @@
+PASS VST3 factory, mono/stereo, float/double, 4 rates, 6 blocks, in-place/separate buffers; 192 processing calls, latency 0

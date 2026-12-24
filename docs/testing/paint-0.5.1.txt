@@ -1,0 +1,7 @@
+PASS -24 dBFS peak: scope 1x/8x 10/68 pixels, stereo field 1x/8x 14/104 pixels; controls independent
+PASS auto gain, focus helpers, pitch, deferred spectrogram and CSV gaps
+PASS 9:16 monitor fit, capture canvas, shortcuts and workspace restoration
+PASS Aurora spectrum: signal response, stable Hold, style toggle, measured crest unchanged
+PASS continuous cubic field, spread, smoothing, mono, antiphase and scope interpolation
+PASS single frame, channel count and width, held redraw, no afterimage or doubled mono
+PASS workspace persistence, repair and format validation

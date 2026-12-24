@@ -1,0 +1,43 @@
+SPECTRA 0.4.1 Aurora spectrum validation
+Desktop screenshot from the Linux app in Phone view (549 x 976), using the included Phase-Study.wav.
+macOS system audio, Apple Silicon VST3 loading, and hardware GPU performance are not verified in this run.
+
+PASS -24 dBFS peak: scope 1x/8x 10/68 pixels, stereo field 1x/8x 8/52 pixels; controls independent
+PASS 9:16 monitor fit, capture canvas, shortcuts and workspace restoration
+PASS Aurora spectrum: signal response, stable Hold, style toggle, measured crest unchanged
+PASS beam alignment, channel separation, hold, decay, discontinuity, effects off, plasma envelope and faceplate
+Test project build/native
+      Start  1: ffmpeg_reference
+      Start 13: vst3_to_desktop_link
+      Start  3: dsp_calibration
+ 1/15 Test  #3: dsp_calibration ..................   Passed    0.32 sec
+      Start  4: dsp_spectrum
+ 2/15 Test  #4: dsp_spectrum .....................   Passed    0.29 sec
+      Start  7: dsp_gate
+ 3/15 Test  #7: dsp_gate .........................   Passed    0.17 sec
+      Start 14: phosphor_rendering
+ 4/15 Test #14: phosphor_rendering ...............   Passed    0.17 sec
+      Start  5: dsp_stereo
+ 5/15 Test  #5: dsp_stereo .......................   Passed    0.10 sec
+      Start  8: dsp_transients
+ 6/15 Test  #8: dsp_transients ...................   Passed    0.11 sec
+      Start  2: dsp_silence
+ 7/15 Test  #2: dsp_silence ......................   Passed    0.06 sec
+      Start  6: dsp_intersample
+ 8/15 Test  #6: dsp_intersample ..................   Passed    0.03 sec
+      Start 10: vst3_null_test
+ 9/15 Test #10: vst3_null_test ...................   Passed    0.03 sec
+      Start  9: dsp_queue
+10/15 Test  #9: dsp_queue ........................   Passed    0.01 sec
+      Start 15: workspace_persistence
+11/15 Test #15: workspace_persistence ............   Passed    0.00 sec
+12/15 Test #13: vst3_to_desktop_link .............   Passed    1.82 sec
+      Start 12: loopback_processes
+13/15 Test  #1: ffmpeg_reference .................   Passed    2.27 sec
+14/15 Test #12: loopback_processes ...............   Passed    1.15 sec
+      Start 11: loopback_link
+15/15 Test #11: loopback_link ....................   Passed    1.08 sec
+
+100% tests passed out of 15
+
+Total Test time (real) =   4.05 sec

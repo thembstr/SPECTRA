@@ -1,0 +1,22 @@
+name: Windows x64
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build-and-test:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake --preset windows-x64
+      - name: Build
+        run: cmake --build --preset windows-release --parallel 2
+      - name: Test
+        run: ctest --preset windows-release
+      - name: Package Windows binaries and diagnostics
+        run: python packaging/MakeRelease.py build/windows dist/SPECTRA-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SPECTRA-Windows-x64
+          path: dist/SPECTRA-Windows-x64.zip

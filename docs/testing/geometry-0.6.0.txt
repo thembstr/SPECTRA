@@ -1,0 +1,8 @@
+  -geometry 1588x191+6-6
+o   -geometry 1288x728+156+136
+Escape   -geometry 1588x191+6-6
+p   -geometry 549x976+525+12
+o   -geometry 549x976+525+12
+Escape   -geometry 549x976+525+12
+Escape   -geometry 1588x191+6-6
+  -geometry 1588x191+6-6

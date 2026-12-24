@@ -1,0 +1,9 @@
+SPECTRA Desktop.exe COFF x86-64
+Imports:  ADVAPI32.dll, GDI32.dll, IMM32.dll, KERNEL32.dll, OLEAUT32.dll, OPENGL32.dll, SHELL32.dll, SHLWAPI.dll, USER32.dll, VERSION.dll, WININET.dll, WINMM.dll, WS2_32.dll, WSOCK32.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-environment-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll, api-ms-win-crt-math-l1-1-0.dll, api-ms-win-crt-multibyte-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, api-ms-win-crt-time-l1-1-0.dll, comdlg32.dll, dxgi.dll, ole32.dll
+SPECTRA.vst3 COFF x86-64
+Imports:  ADVAPI32.dll, GDI32.dll, IMM32.dll, KERNEL32.dll, OLEAUT32.dll, OPENGL32.dll, SHELL32.dll, SHLWAPI.dll, USER32.dll, VERSION.dll, WININET.dll, WINMM.dll, WS2_32.dll, WSOCK32.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-environment-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll, api-ms-win-crt-math-l1-1-0.dll, api-ms-win-crt-multibyte-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, api-ms-win-crt-time-l1-1-0.dll, comdlg32.dll, dxgi.dll, ole32.dll
+Export:  InitDll
+Export:  ExitDll
+Export:  GetPluginFactory
+spectra_orbit_render.exe COFF x86-64
+Imports:  ADVAPI32.dll, GDI32.dll, IMM32.dll, KERNEL32.dll, OLEAUT32.dll, OPENGL32.dll, SHELL32.dll, SHLWAPI.dll, USER32.dll, VERSION.dll, WININET.dll, WINMM.dll, WS2_32.dll, WSOCK32.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-environment-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll, api-ms-win-crt-math-l1-1-0.dll, api-ms-win-crt-multibyte-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, api-ms-win-crt-time-l1-1-0.dll, comdlg32.dll, dxgi.dll, ole32.dll

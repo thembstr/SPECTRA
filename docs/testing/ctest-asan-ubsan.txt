@@ -1,0 +1,24 @@
+Internal ctest changing into directory: build/sanitized
+Test project build/sanitized
+    Start 1: ffmpeg_reference
+    Start 2: dsp_silence
+    Start 3: dsp_calibration
+1/9 Test #2: dsp_silence ......................   Passed    1.34 sec
+    Start 4: dsp_spectrum
+2/9 Test #1: ffmpeg_reference .................   Passed    3.26 sec
+    Start 5: dsp_stereo
+3/9 Test #4: dsp_spectrum .....................   Passed    2.10 sec
+    Start 6: dsp_intersample
+4/9 Test #6: dsp_intersample ..................   Passed    0.42 sec
+    Start 7: dsp_gate
+5/9 Test #3: dsp_calibration ..................   Passed    3.94 sec
+    Start 8: dsp_transients
+6/9 Test #8: dsp_transients ...................   Passed    0.83 sec
+    Start 9: dsp_queue
+7/9 Test #9: dsp_queue ........................   Passed    0.04 sec
+8/9 Test #5: dsp_stereo .......................   Passed    1.84 sec
+9/9 Test #7: dsp_gate .........................   Passed    1.91 sec
+
+100% tests passed, 0 tests failed out of 9
+
+Total Test time (real) =   5.78 sec
