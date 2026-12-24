@@ -249,6 +249,7 @@ int Panel::animate() {
     if (!isShowing()) {
         lastTick = rateStart = 0;
         updates = 0;
+        displayBudget.reset();
         return 15;
     }
     timerCallback();
@@ -260,12 +261,12 @@ int Panel::animate() {
         lastAudible = lastTick;
     if (lastTick - lastAudible > 1800.)
         return std::min(ws.fps, 30);
-    return ws.fps;
+    return displayBudget.rate();
 }
 void Panel::timerCallback() {
     if (!isShowing())
         return;
-    const double now = Time::getMillisecondCounterHiRes(), target = 1000. / ws.fps;
+    const double now = Time::getMillisecondCounterHiRes();
     const auto elapsedSeconds = uint64_t(frame.position / frame.rate);
     const bool wasLive = live, wasReduced = degraded;
     const auto oldRate = frame.rate;
@@ -287,13 +288,9 @@ void Panel::timerCallback() {
         }
     } else
         noContextSince = 0;
-    if (lastTick > 0 && live && !held && lastTick - lastAudible < 1800.) {
-        double elapsed = now - lastTick;
-        loadAverage = .94 * loadAverage + .06 * std::min(3., elapsed / target);
-        if (loadAverage > 1.28)
-            slowSeconds = now + 1800;
-        degraded = ws.adaptive && now < slowSeconds;
-    }
+    const bool active = lastTick > 0 && live && !held && now - lastAudible < 1800.;
+    displayBudget.observe(ws.fps, ws.adaptive, active, now);
+    degraded = displayBudget.reducedEffects();
     lastTick = now;
     auto& store = control.feed();
     if (previousStore != &store) {
@@ -525,7 +522,7 @@ void Panel::paint(Graphics& g) {
              p.dim, false, Justification::centredLeft, true);
     String status = String(themeNames[ws.theme]) + "    /    " + time;
     if (degraded)
-        status = "Reduced FX    /    " + time;
+        status = "Reduced FX    /    " + String(displayBudget.rate()) + " Hz cap    /    " + time;
     if (getWidth() > 680)
         status = String(visualRate) + " Hz live   /   " + String(ws.fps) + " fps max   /   " + status;
     textLine(g, status, {b.getWidth() * .66f, fy, b.getWidth() * .34f - 12, b.getHeight() - fy}, 10, p.dim,
@@ -1059,7 +1056,7 @@ void Panel::openSettings() {
         ws.gpu = !ws.gpu;
         commit();
     });
-    addFlag(perf, "Adaptive effect quality", ws.adaptive, [this] {
+    addFlag(perf, "Adaptive quality and frame pacing", ws.adaptive, [this] {
         ws.adaptive = !ws.adaptive;
         commit();
     });

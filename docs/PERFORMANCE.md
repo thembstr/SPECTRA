@@ -4,6 +4,8 @@
 
 New workspaces request up to 120 display updates per second. The hard upper bound is 240, which gives at least 4.166667 ms between scheduled updates. The limit applies per open view. It does not reserve a percentage of GPU time. A large window, several plugin editors or expensive effects can still load the GPU. Switch to 60 fps or use a smaller strip if a session is struggling.
 
+With adaptive quality and frame pacing enabled, the display first reduces effect detail under sustained slow dispatch. If dispatch stays slow, the scheduler lowers its per-view request rate, never above the selected ceiling or below the smaller of 30 Hz and that ceiling. It probes upward after 2.5 seconds of stable intervals and restores effects when back at the ceiling. Inactive, held or hidden views reset their pressure history; measurements and audio passthrough remain unchanged. The footer reports the adaptive cap when effects are reduced. This is a dispatch-pressure heuristic, not a GPU utilization or physical display-FPS measurement. Disable adaptive mode to keep the selected active-view request rate.
+
 These are separate measurements on a shared Linux x86-64 test host.
 
 | Stage | Observed result |

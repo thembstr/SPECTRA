@@ -1,6 +1,7 @@
 #pragma once
 #include "Instrument.h"
 #include "DisplayClock.h"
+#include "core/DisplayBudget.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 namespace spectra {
 struct Controls {
@@ -66,7 +67,8 @@ class Panel : public juce::Component {
     int visualRate = 0, updates = 0;
     double rateStart = 0, lastAudible = 0;
     FrameStore* previousStore = nullptr;
-    double sourceUpdate = 0, noContextSince = 0, lastData = 0, lastTick = 0, loadAverage = 0, slowSeconds = 0;
+    double sourceUpdate = 0, noContextSince = 0, lastData = 0, lastTick = 0;
+    DisplayBudget displayBudget;
     std::vector<HistoryLine> delta;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String toast;

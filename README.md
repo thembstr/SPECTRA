@@ -18,7 +18,7 @@ A stereo analysis instrument for Windows 11 x64 and Apple Silicon Macs (macOS 13
 
 - **Settings → Performance → Frame limit** sets the display ceiling. A new workspace starts at **120 fps**. Use 60 for a busy mix, 144 or 165 for a high-refresh monitor, or 240 for the fastest updates. Existing presets keep their saved limit.
 - **Settings → Appearance → Orbit palette** applies Ion, Lagoon, Solar, Silver or Acid across the Orbit and Reactive themes. Select **Sky and glass → Off** for a flat instrument surface.
-- **Hz live** counts fresh measurements accepted by the UI. The adjacent **fps max** sets the ceiling for scheduled animation. The display, audio block size, DAW and graphics hardware can all reduce the rate. Adaptive quality trims visual work under load. Hold and silence reduce wakeups automatically.
+- **Hz live** counts fresh measurements accepted by the UI. The adjacent **fps max** sets the ceiling for scheduled animation. The display, audio block size, DAW and graphics hardware can all reduce the rate. Adaptive quality and frame pacing trim visual work under load, then backs off the display request rate if dispatch remains slow. It recovers toward your selected ceiling when stable. Hold and silence reduce wakeups automatically.
 - For a fast VST3 link, set the desired limit in **both** the plugin and Desktop. A 128-sample block at 48 kHz spans 2.67 ms. A 512-sample block spans 10.67 ms, so a fast display will receive measurements in batches. Use the smallest audio buffer your session can sustain without dropouts.
 - Orbit, the scope, stereo field, peak bars and VU can use intermediate readings up to 240 times per second of audio. FFT and history still run at roughly 60 Hz. [How the clocks work](docs/PERFORMANCE.md)
 
