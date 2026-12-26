@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace spectra::portrait {
 struct Slot {
@@ -20,6 +21,19 @@ inline constexpr int fit(int width, int height) {
 inline constexpr int canvasUnits(int width, int height, int preferred) {
     const auto available = fit(width, height);
     return preferred > 0 ? std::min(available, preferred) : available;
+}
+
+// At e.g. 125%, an odd number of 9x16 units yields a fractional physical width.
+// Prefer the largest whole-pixel canvas. Preserve logical fit for uncommon scales
+// where no nearby size has an integral mapping.
+inline int scaledUnits(int width, int height, int preferred, double scale) {
+    const int fitUnits = canvasUnits(width, height, preferred);
+    for (int units = fitUnits; units > 0 && units > fitUnits - 8; --units) {
+        const auto physical = units * scale;
+        if (std::abs(physical - std::round(physical)) < .0001)
+            return units;
+    }
+    return fitUnits;
 }
 
 // Intentional short-form layout instead of squeezing the 8-tile workstation

@@ -105,6 +105,14 @@ class MainWindow final : public DocumentWindow {
         auto image = panel->createComponentSnapshot(panel->getLocalBounds());
         if (!image.isValid() || image.getBounds() != getLocalBounds())
             return 22;
+        const auto* display = Desktop::getInstance().getDisplays().getDisplayForRect(getBounds());
+        if (!display)
+            return 27;
+        const auto scaled = panel->createComponentSnapshot(panel->getLocalBounds(), true, display->scale);
+        if (!scaled.isValid() || scaled.getWidth() * 16 != scaled.getHeight() * 9)
+            return 28;
+        std::printf("Phone View logical %dx%d, software snapshot at %.2fx %dx%d\n", getWidth(), getHeight(),
+                    display->scale, scaled.getWidth(), scaled.getHeight());
         int bright = 0;
         for (int y = 0; y < image.getHeight(); y += 4)
             for (int x = 0; x < image.getWidth(); x += 4)
@@ -258,7 +266,7 @@ class MainWindow final : public DocumentWindow {
                 dock(-1);
         }
     }
-    Rectangle<int> phoneCanvas(int preference) const {
+    juce::Rectangle<int> phoneCanvas(int preference) const {
         const auto& screens = Desktop::getInstance().getDisplays();
         const auto* display = screens.getDisplayForRect(getBounds());
         if (!display)
@@ -266,7 +274,7 @@ class MainWindow final : public DocumentWindow {
         if (!display)
             return {};
         const auto area = display->userArea.reduced(8);
-        const int units = portrait::canvasUnits(area.getWidth(), area.getHeight(), preference);
+        const int units = portrait::scaledUnits(area.getWidth(), area.getHeight(), preference, display->scale);
         return area.withSizeKeepingCentre(units * portrait::unitsWide, units * portrait::unitsHigh);
     }
     void captureMenu(PopupMenu& menu) {
@@ -471,6 +479,8 @@ class SpectraApplication final : public JUCEApplication {
         for (auto& a : args)
             a = a.unquoted();
         const bool check = args.contains("--check-desktop");
+        if (check && args.contains("--scale-125"))
+            Desktop::getInstance().setGlobalScaleFactor(1.25f);
         if (check)
             args = StringArray{"--fresh", "--software", "--no-input", "--strip", "--phone-width", "360", "--phone"};
         window = std::make_unique<MainWindow>(args);

@@ -62,5 +62,12 @@ int main() {
         if (units != (size == 40 ? 40 : 56) || portrait::canvasUnits(8, 20, size) != 0)
             return 12;
     }
+    for (double scale : {1., 1.25, 1.5, 1.75, 2., 2.25})
+        for (auto height : {720, 901, 1080, 1440, 2160}) {
+            const int units = portrait::scaledUnits(1280, height, 0, scale);
+            if (units < height / 16 - 3 || units > height / 16 ||
+                std::round(units * 9 * scale) * 16 != std::round(units * 16 * scale) * 9)
+                return 13;
+        }
     std::cout << "PASS desktop privacy, exact devices, invalid and legacy preferences, phone fit\n";
 }

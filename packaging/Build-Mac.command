@@ -84,6 +84,7 @@ done
 test -s SPECTRA.vst3/Contents/Resources/moduleinfo.json
 test -s Previews/03-Phone.png
 "./SPECTRA Desktop.app/Contents/MacOS/SPECTRA Desktop" --check-desktop
+"./SPECTRA Desktop.app/Contents/MacOS/SPECTRA Desktop" --check-desktop --scale-125
 "$build/spectra_vst_host" "$PWD/SPECTRA.vst3"
 mv "$work/candidate.zip" "$archive"
 shasum -a 256 "$archive"
