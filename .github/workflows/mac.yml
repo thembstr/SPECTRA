@@ -8,11 +8,19 @@ permissions:
   contents: read
 jobs:
   build-and-test:
-    runs-on: macos-latest
+    # Standard Apple Silicon runner. Build-Mac.command also checks the process
+    # architecture and the slices of all three extracted executables.
+    runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Confirm native runner and source
+        run: |
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          xcodebuild -version
       - name: Compile, test and verify the arm64 bundles
         run: bash packaging/Build-Mac.command
       - uses: actions/upload-artifact@v4
@@ -20,3 +28,12 @@ jobs:
           name: SPECTRA-macOS-arm64
           path: dist/*-macOS-arm64.zip
           if-no-files-found: error
+      - name: Save native test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SPECTRA-macOS-tests
+          path: |
+            build/macos-arm64/ctest.xml
+            build/macos-arm64/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore
