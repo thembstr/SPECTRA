@@ -107,6 +107,7 @@ void VisualHistory::update(const std::vector<HistoryLine>& rows, const Workspace
         return;
     }
     if (needsColour(w)) {
+        highContrast = w.highContrast;
         colourTheme = w.theme;
         colourAccent = w.accent;
         colourRamp = w.ring.colour;
@@ -177,13 +178,13 @@ void Instrument::mouseMove(const MouseEvent& e) {
         pointer = e.position;
         repaint();
     }
-    if (stage) {
+    if (stage || recording || anchored) {
         setMouseCursor(MouseCursor::NormalCursor);
         return;
     }
-    const bool grip = ws.layout == 2 ? e.y >= getHeight() - 7 : e.x >= getWidth() - 7;
+    const bool grip = verticalResize ? e.y >= getHeight() - 7 : e.x >= getWidth() - 7;
     setMouseCursor(grip
-                       ? (ws.layout == 2 ? MouseCursor::UpDownResizeCursor : MouseCursor::LeftRightResizeCursor)
+                       ? (verticalResize ? MouseCursor::UpDownResizeCursor : MouseCursor::LeftRightResizeCursor)
                    : e.y < 34                                              ? MouseCursor::DraggingHandCursor
                    : !recording && (id == SpectrumView || id == Waterfall) ? MouseCursor::CrosshairCursor
                                                                            : MouseCursor::NormalCursor);
@@ -267,15 +268,31 @@ static void glyph(Graphics& g, int id, Box header, const Palette& p) {
         symbol.lineTo(9, 0);
         symbol.lineTo(12, 0);
     }
-    auto fill = ColourGradient(p.cyan, x, y, p.flare, x + 13, y, false);
-    fill.addColour(.56, p.violet);
-    g.setGradientFill(fill);
+    g.setColour(hudAccent(p, id));
     g.strokePath(symbol, PathStrokeType(1.38f, PathStrokeType::curved, PathStrokeType::rounded),
                  AffineTransform::translation(x, y));
 }
 void Instrument::paint(Graphics& g) {
     auto p = activePalette(ws);
-    if (id == Field && stage) {
+    // When a strip is only a few dozen pixels tall, putting the header
+    // above the ring and correlation below it would leave a pin-sized plot.
+    if (id == Field && !stage && !recording && ws.orbitView && getHeight() < 90 && getWidth() >= 156) {
+        const auto box = getLocalBounds().toFloat();
+        if (!orbitScene)
+            orbitScene = std::make_unique<orbit::Renderer>();
+        orbitScene->draw(g, *this, box, f, ws.ring, ws.glow, coarse, false, ws.opacity);
+        auto side = box.withWidth((box.getWidth() - box.getHeight()) * .5f);
+        caption(g, "Orbit", side.withTrimmedLeft(9.f), p.ink, 12.f);
+        auto reading = side.withRightX(box.getRight() - 7.f);
+        const bool risk = f.correlation < -.25f && std::max(f.rms[0], f.rms[1]) > -55;
+        const auto colour = risk ? p.amber : p.dim;
+        textLine(g, risk ? "MONO RISK" : "CORR", reading.translated(0, -7), 10, colour, true,
+                 Justification::centredRight);
+        textLine(g, (f.correlation >= 0 ? "+" : "") + String(f.correlation, 2), reading.translated(0, 7),
+                 13, risk ? p.amber : p.ink, true, Justification::centredRight, true);
+        return;
+    }
+    if (id == Field && (stage || (recording && ws.orbitView))) {
         if (!orbitScene)
             orbitScene = std::make_unique<orbit::Renderer>();
         orbitScene->draw(g, *this, getLocalBounds().toFloat(), f, ws.ring, ws.glow, coarse, true, ws.opacity);
@@ -303,23 +320,12 @@ void Instrument::paint(Graphics& g) {
         reserved = 78.f;
     auto title = header.withTrimmedRight(reserved);
     if (!compact) {
-        auto icon = header.withWidth(18.f).withSizeKeepingCentre(18.f, 16.f);
-        auto surround = hudFrame(icon, 4.f);
-        g.setColour(accent.withAlpha(.16f));
-        g.fillPath(surround);
-        g.setColour(accent.withAlpha(.45f));
-        g.strokePath(surround, PathStrokeType(.65f));
-        glyph(g, id, header.withTrimmedLeft(2.f), p);
-        title.removeFromLeft(23.f);
+        glyph(g, id, header.withTrimmedLeft(1.f), p);
+        title.removeFromLeft(21.f);
     }
-    if (header.getWidth() > 320.f && reserved == 6.f) {
-        auto index = title.removeFromRight(33.f);
-        textLine(g, "M/" + String(id + 1).paddedLeft('0', 2), index, 9.f, accent.withAlpha(.75f),
-                 false, Justification::centredRight, true);
-    }
-    caption(g, orbiting ? "Orbit" : moduleNames[id], title, p.ink, compact ? 10.f : 12.5f);
+    caption(g, orbiting ? "Orbit" : moduleNames[id], title, p.ink, compact ? 11.f : 13.5f);
     if (orbiting && header.getWidth() > 144) {
-        const String value = ws.ring.sensitivity == 0 ? "RING"
+        const String value = ws.ring.sensitivity == 0 ? ""
                                                       : (ws.ring.sensitivity > 0 ? "+" : "") +
                                                             String(ws.ring.sensitivity, 0) + " dB";
         textLine(g, value, header.withTrimmedRight(13).withTrimmedLeft(65), 10,

@@ -15,7 +15,7 @@ Palette palette(int theme);
 Palette activePalette(const struct Workspace&);
 struct Workspace {
     Options dsp;
-    bool orbitView = true;
+    bool orbitView = true, spotlight = true, highContrast = false;
     orbit::Settings ring;
     int theme = 0, layout = 0, fps = 120, gap = 6, waterSeconds = 8, waterBins = 120;
     int accent = 0, waterFloor = -84;

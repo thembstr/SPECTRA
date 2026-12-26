@@ -7,6 +7,8 @@ int main() {
     w.layout = 2;
     w.orbitView = false;
     w.ring = {1.5f, .4f, .7f, 12, 1, .4f, 3, false, true};
+    w.ring.reducedMotion = true;
+    w.highContrast = true;
     w.visible[2] = false;
     w.weight[1] = 3.25;
     std::swap(w.order[0], w.order[5]);
@@ -40,6 +42,12 @@ int main() {
         return 6;
     if (copy.orbitView || copy.ring != w.ring)
         return 9;
+    if (!copy.highContrast || !copy.spotlight || !copy.ring.stereoRibbons || !copy.ring.reducedMotion)
+        return 11;
+    for (auto key : {"spotlight", "highContrast", "ring.stereoRibbons", "ring.reducedMotion"})
+        xml->removeAttribute(key);
+    if (!copy.load(*xml) || copy.spotlight || copy.highContrast || copy.ring.stereoRibbons || copy.ring.reducedMotion)
+        return 12;
     xml->removeAttribute("orbitView");
     xml->setAttribute("ring.colour", 9);
     xml->setAttribute("ring.depth", -2.);

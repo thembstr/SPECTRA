@@ -10,6 +10,7 @@ using Box = juce::Rectangle<float>;
 struct VisualHistory {
     static constexpr int length = 1440;
     std::array<HistoryLine, length> lines{};
+    bool highContrast = false;
     int head = 0, count = 0, colourTheme = -1, colourAccent = -1, colourRamp = -1, levels = 0, floor = 0;
     uint64_t position = 0;
     juce::Image waterfall;
@@ -17,7 +18,7 @@ struct VisualHistory {
     void update(const std::vector<HistoryLine>& rows, const Workspace&, const Palette&, double,
                 bool render = true);
     bool needsColour(const Workspace& w) const {
-        return dirty || colourTheme != w.theme || colourAccent != w.accent || colourRamp != w.ring.colour ||
+        return dirty || highContrast != w.highContrast || colourTheme != w.theme || colourAccent != w.accent || colourRamp != w.ring.colour ||
                levels != w.waterBins || floor != w.waterFloor || !waterfall.isValid();
     }
     std::string csv(double rate) const;
@@ -42,7 +43,7 @@ class Instrument : public juce::Component {
     void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseExit(const juce::MouseEvent&) override;
     SpectrumReference reference;
-    bool recording = false, stage = false;
+    bool recording = false, stage = false, verticalResize = false, anchored = false;
     float displayedGain() const { return drawGain; }
     void paint(juce::Graphics&) override;
     void mouseDown(const juce::MouseEvent&) override;

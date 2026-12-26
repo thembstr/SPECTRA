@@ -127,6 +127,9 @@ void checkPortraitLayout() {
             require(!child->isVisible(), "control appeared on recording canvas");
     }
     require(shown == 5, "portrait instrument count");
+    for (auto* child : p->getChildren())
+        if (auto* tile = dynamic_cast<Instrument*>(child); tile && tile->id == Field)
+            require(tile->getHeight() > 300 && tile->getWidth() > 470, "portrait hero size");
     require(p->keyPressed(KeyPress(KeyPress::escapeKey)) && !active, "Escape did not exit phone view");
     require(p->workspace().layout == 2 && !p->workspace().visible[Scope],
             "phone view overwrote the normal workspace");
@@ -163,6 +166,27 @@ void checkPortraitLayout() {
         field->scaleStep(Field, -1);
     require(p->workspace().fieldGain == trace::minGain, "manual lower limit failed");
     require(p->keyPressed(KeyPress('G')) && p->workspace().autoField, "G did not reset range");
+    Workspace studio;
+    studio.gpu = false;
+    p->apply(studio);
+    for (const auto [width, height] : {std::pair{1440,620}, {1160,480}, {940,420}, {760,295}, {400,132}, {237,102}}) {
+        p->setSize(width,height);
+        int visible = 0;
+        for (auto* c : p->getChildren()) {
+            if (!c->isVisible())
+                continue;
+            require(p->getLocalBounds().contains(c->getBounds()), "child outside panel");
+            for (auto* d : p->getChildren())
+                if (d != c && d->isVisible())
+                    require(!d->getBounds().intersects(c->getBounds()), "overlapping children");
+            visible += dynamic_cast<Instrument*>(c) != nullptr;
+        }
+        require(visible == (height < 150 ? 1 : 8), "compact fallback");
+        if (width >= 940)
+            require(field->getHeight() > height - 80, "studio centre is not full height");
+    }
+    p->keyPressed(KeyPress(KeyPress::rightKey));
+    require(!field->isVisible(), "compact navigation");
     std::cout << "PASS 9:16 monitor fit, capture canvas, shortcuts and workspace restoration\n";
 }
 void checkAutoAndHistory() {
@@ -443,6 +467,15 @@ void checkOrbitPixels() {
         }
         require(peak > 350, "gap in Orbit edge");
     }
+    s.stereoRibbons = false;
+    require(total(paint(360)) != total(active), "stereo ribbons ignored");
+    s.stereoRibbons = true;
+    s.reducedMotion = true;
+    const auto calm = paint(360);
+    scene.motion.travel += 1.0;
+    require(total(calm) == total(paint(360)), "reduced motion still rotates");
+    scene.motion.travel -= 1.0;
+    s.reducedMotion = false;
     s.signature = true;
     require(total(paint(360)) > total(active), "centre mark missing");
     s.signature = false;

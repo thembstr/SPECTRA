@@ -22,13 +22,14 @@ class Renderer {
     std::array<Colour3, sectors> hues{};
     std::array<float, sectors> normals{};
     void prepare(const Settings&);
-    void background(juce::Graphics&, Box, bool stage, float opacity);
+    void background(juce::Graphics&, Box, int palette, float opacity);
     void dust(juce::Graphics&, Box, const Settings&, bool coarse);
     void signature(juce::Graphics&, Box);
     bool gpu(juce::Graphics&, juce::Component&, Box, float glow, float silk, bool coarse, float opacity);
     void cpu(juce::Graphics&, Box, float glow, float silk, bool coarse, float opacity);
     juce::Image sky, colourImage;
     std::vector<Coordinate> polar;
+    int skyPalette = -1;
     bool shader = false;
 };
 } // namespace spectra::orbit

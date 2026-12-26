@@ -10,14 +10,16 @@ C++20 · JUCE · OpenGL · Desktop + VST3 · GPL-3.0 · v0.7.1
 
 A stereo analysis instrument for Windows 11 x64 and Apple Silicon Macs (macOS 13 or later build target). The Desktop app starts as a bottom-edge strip. Windows captures the default playback device through WASAPI. On Mac, System output uses ScreenCaptureKit when permitted. The VST3 analyzes whichever FL Studio mixer channel hosts it. Both use the same eight instruments and display engine.
 
-![SPECTRA 0.7.0 analyzing Afterlight in Studio](docs/images/Studio-0.7.0.png)
+[Orbit studio candidate · controls, screenshots and test results](docs/INTERFACE.md)
+
+![Orbit studio with illustrative numeric measurements](docs/images/interface/01-Studio.png)
 
 [Desktop strip](#desktop-strip) · [Lagoon in portrait](docs/images/Phone-Lagoon.png) · [Solar with vectorscope](docs/images/Strip-Solar.png) · [Release checks](docs/VERIFICATION.md)
 
 ## Live response
 
 - **Settings → Performance → Frame limit** sets the display ceiling. A new workspace starts at **120 fps**. Use 60 for a busy mix, 144 or 165 for a high-refresh monitor, or 240 for the fastest updates. Existing presets keep their saved limit.
-- **Settings → Appearance → Orbit palette** applies Ion, Lagoon, Solar, Silver or Acid across the Orbit and Reactive themes. Select **Sky and glass → Off** for a flat instrument surface.
+- **Settings → Appearance → Orbit palette** applies Ion, Lagoon, Solar, Silver or Acid across the Orbit and Reactive themes. Select **Surface lighting → Off** for a flat instrument surface.
 - **Hz live** counts fresh measurements accepted by the UI. The adjacent **fps max** sets the ceiling for scheduled animation. The display, audio block size, DAW and graphics hardware can all reduce the rate. Adaptive quality and frame pacing trim visual work under load, then backs off the display request rate if dispatch remains slow. It recovers toward your selected ceiling when stable. Hold and silence reduce wakeups automatically.
 - For a fast VST3 link, set the desired limit in **both** the plugin and Desktop. A 128-sample block at 48 kHz spans 2.67 ms. A 512-sample block spans 10.67 ms, so a fast display will receive measurements in batches. Use the smallest audio buffer your session can sustain without dropouts.
 - Orbit, the scope, stereo field, peak bars and VU can use intermediate readings up to 240 times per second of audio. FFT and history still run at roughly 60 Hz. [How the clocks work](docs/PERFORMANCE.md)
@@ -60,7 +62,7 @@ Use an ordinary PCM WAV between 8 and 384 kHz. Do not redirect video over an exi
 
 ## Studio
 
-Choose **Strip → Studio grid** to see all eight modules. Double-click a plot to focus it. Press **Esc** to return.
+Choose **Strip → Orbit studio** for the centered ring or **Strip → Studio grid** for the original two rows. Double-click a plot to focus it. Press **Esc** to return.
 
 ### Inspect amplitude and phase
 

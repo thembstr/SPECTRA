@@ -1,0 +1,56 @@
+Internal ctest changing into directory: build
+Test project build
+      Start  1: display_budget
+ 1/23 Test  #1: display_budget ...................   Passed    0.00 sec
+      Start  2: live_sync
+ 2/23 Test  #2: live_sync ........................   Passed    0.13 sec
+      Start  3: orbit_motion
+ 3/23 Test  #3: orbit_motion .....................   Passed    0.16 sec
+      Start  4: ffmpeg_reference
+ 4/23 Test  #4: ffmpeg_reference .................   Passed    1.70 sec
+      Start  5: dsp_silence
+ 5/23 Test  #5: dsp_silence ......................   Passed    0.04 sec
+      Start  6: dsp_calibration
+ 6/23 Test  #6: dsp_calibration ..................   Passed    0.20 sec
+      Start  7: dsp_spectrum
+ 7/23 Test  #7: dsp_spectrum .....................   Passed    0.09 sec
+      Start  8: dsp_packed
+ 8/23 Test  #8: dsp_packed .......................   Passed    0.00 sec
+      Start  9: dsp_stereo
+ 9/23 Test  #9: dsp_stereo .......................   Passed    0.06 sec
+      Start 10: dsp_intersample
+10/23 Test #10: dsp_intersample ..................   Passed    0.02 sec
+      Start 11: dsp_gate
+11/23 Test #11: dsp_gate .........................   Passed    0.10 sec
+      Start 12: dsp_transients
+12/23 Test #12: dsp_transients ...................   Passed    0.09 sec
+      Start 13: dsp_queue
+13/23 Test #13: dsp_queue ........................   Passed    0.01 sec
+      Start 14: vst3_null_test
+14/23 Test #14: vst3_null_test ...................   Passed    0.04 sec
+      Start 15: loopback_link
+15/23 Test #15: loopback_link ....................   Passed    1.14 sec
+      Start 16: orbit_export
+16/23 Test #16: orbit_export .....................   Passed    0.18 sec
+      Start 17: loopback_processes
+17/23 Test #17: loopback_processes ...............   Passed    1.19 sec
+      Start 18: vst3_to_desktop_link
+18/23 Test #18: vst3_to_desktop_link .............   Passed    1.80 sec
+      Start 19: display_clock
+19/23 Test #19: display_clock ....................   Passed    0.56 sec
+      Start 20: display_clock_x11
+20/23 Test #20: display_clock_x11 ................   Passed    0.54 sec
+      Start 21: hud_preview
+21/23 Test #21: hud_preview ......................   Passed    0.87 sec
+      Start 22: phosphor_rendering
+22/23 Test #22: phosphor_rendering ...............   Passed    0.22 sec
+      Start 23: workspace_persistence
+23/23 Test #23: workspace_persistence ............   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 23
+
+Total Test time (real) =   9.14 sec
+PASS 9:16 monitor fit, capture canvas, shortcuts and workspace restoration
+PASS Orbit 720 radial scans, clear centre, colour, held pixels and stream reset
+PASS VST3 factory, mono/stereo, float/double, 4 rates, 6 blocks, in-place/separate buffers; 192 processing calls, latency 0
+PASS mono/stereo, fractional frame, portrait, stride, preset, repeatability and invalid input

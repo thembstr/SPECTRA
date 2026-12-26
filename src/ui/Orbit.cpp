@@ -11,15 +11,6 @@ float seed(uint32_t n) {
     n ^= n >> 16;
     return float(n & 0x00ffffffu) / 16777216.f;
 }
-float noise(float x, float y) {
-    const int i = int(std::floor(x)), j = int(std::floor(y));
-    const uint32_t k = uint32_t(i) + uint32_t(j) * 4093u;
-    x -= i;
-    y -= j;
-    x = x * x * (3 - 2 * x);
-    y = y * y * (3 - 2 * y);
-    return std::lerp(std::lerp(seed(k), seed(k + 1), x), std::lerp(seed(k + 4093), seed(k + 4094), x), y);
-}
 uint8 byte(float x) {
     return uint8(unit(x) * 255.f + .5f);
 }
@@ -34,39 +25,32 @@ float fract(float x) {
 }
 } // namespace
 
-// A static star field sits behind the moving material. Cache at logical resolution.
-void Renderer::background(Graphics& g, Box b, bool stage, float opacity) {
-    const int w = std::clamp(int(b.getWidth()), 8, 1800), h = std::clamp(int(b.getHeight()), 8, 1080);
-    if (sky.getWidth() != w || sky.getHeight() != h) {
+// Two diffuse colour pools keep the outer stage dark and the centre clear.
+// No particles, noise textures or per-pixel trigonometry in the backdrop.
+void Renderer::background(Graphics& g, Box b, int palette, float opacity) {
+    const int w = std::clamp(roundToInt(b.getWidth()), 8, 1800);
+    const int h = std::clamp(roundToInt(b.getHeight()), 8, 1080);
+    if (sky.getWidth() != w || sky.getHeight() != h || skyPalette != palette) {
+        skyPalette = palette;
         sky = Image(Image::RGB, w, h, false, SoftwareImageType{});
-        Image::BitmapData map(sky, Image::BitmapData::writeOnly);
-        float span = 2.f / std::min(w, h);
-        for (int j = 0; j < h; ++j) {
-            auto* row = reinterpret_cast<PixelRGB*>(map.getLinePointer(j));
-            for (int i = 0; i < w; ++i) {
-                const float x = (i - .5f * w) * span, y = (j - .5f * h) * span;
-                const float grain = seed(j * w + i);
-                const float radius = std::sqrt(x * x + y * y);
-                const float u = 2.3f * x - 1.8f * y + 23, v = y * 4.1f + x * 1.7f + 45;
-                const float gas = noise(u, v) * .53f + noise(u * 2.5f, v * 2.4f) * .28f +
-                                  noise(u * 6, v * 6) * .13f + noise(u * 17, v * 17) * .06f;
-                const float mist = unit((gas - .18f) * 1.7f) *
-                                   (.14f + .86f * bell((y + x * .33f + .08f) * 2.5f)) *
-                                   unit((radius - .26f) * 2.3f);
-                const float left = bell(x + 1.06f), right = bell(x - 1.06f);
-                const float spot =
-                    grain > .9986f ? sq((grain - .9986f) / .0014f) * .53f * unit((radius - .3f) * 2) : 0.f;
-                const float base = .011f + .008f * seed(j * w + i + 97022u);
-                row[i].setARGB(255, byte(base + mist * (.022f + .098f * right) + spot * .72f),
-                               byte(base + .006f + mist * (.031f + .067f * left) + spot * .88f),
-                               byte(base + .035f + mist * (.10f + .08f * right + .052f * left) + spot));
-            }
+        Graphics canvas(sky);
+        const float span = float(std::min(w, h));
+        const auto& stops = ramp(palette);
+        canvas.fillAll(Colour(0xff040711));
+        for (int i : {0, 2}) {
+            auto tone = Colour(stops[i] | 0xff000000u);
+            Point<float> origin(w * .5f + (i - 1) * .29f * span, h * .5f + (i - 1) * .095f * span);
+            ColourGradient pool(tone.withAlpha(.132f), origin, tone.withAlpha(0.f),
+                                origin.translated(.55f * span, 0), true);
+            pool.addColour(.38, tone.withAlpha(.059f));
+            pool.addColour(.65, tone.withAlpha(.016f));
+            canvas.setGradientFill(pool);
+            canvas.fillAll();
         }
     }
     g.setOpacity(opacity);
     g.drawImage(sky, b);
     g.setOpacity(1.f);
-    (void)stage;
 }
 
 void Renderer::prepare(const Settings& s) {
@@ -78,11 +62,11 @@ void Renderer::prepare(const Settings& s) {
         const Colour stop(stops[i] | 0xff000000u);
         c[i] = {stop.getFloatRed(), stop.getFloatGreen(), stop.getFloatBlue()};
     }
-    const float t = float(std::fmod(motion.travel, 100. * turn));
+    const float t = s.reducedMotion ? 0.f : float(std::fmod(motion.travel, 100. * turn));
     for (int i = 0; i < sectors; ++i) {
         const float a = turn * i / sectors;
-        const float f = unit(.44f + .47f * std::cos(a + .38f + .18f * std::sin(t * .38f)) +
-                             .12f * std::sin(a * 3 - .66f * t) + .26f * rays[i].fringe) *
+        const float f = unit(.49f + .48f * std::cos(a - .32f + .12f * std::sin(t * .38f)) +
+                             .067f * std::sin(a * 3 - .66f * t) + .23f * rays[i].fringe) *
                         3;
         const int j = std::min(int(f), 2);
         const auto u = c[j], v = c[j + 1];
@@ -108,7 +92,7 @@ void Renderer::cpu(Graphics& g, Box b, float glow, float silk, bool coarse, floa
             }
     }
     const float pixel = std::max(2.f / n, .0023f), active = motion.drive;
-    const float strands = std::clamp(n * .038f, 4.f, 24.f);
+    const float strands = std::clamp(n * .022f, 3.f, 14.f);
     const float invPixel = 1.f / pixel;
     const float invMesh = invPixel / strands;
     Image::BitmapData img(colourImage, Image::BitmapData::writeOnly);
@@ -131,21 +115,21 @@ void Renderer::cpu(Graphics& g, Box b, float glow, float silk, bool coarse, floa
             const float dist = std::abs(d) * normals[i];
             const float core = unit(1.24f - dist * invPixel);
             const float halo =
-                glow * (1.14f * bell(dist / .010f) + .46f * bell(dist / .046f) + .17f * bell(d / .165f));
+                glow * (1.08f * bell(dist * 110.f) + .39f * bell(dist * 27.f) + .10f * bell(d * 7.f));
             auto fabric = [&](float width, float count, float factor) {
                 if (d * width <= 0 || std::abs(d) >= std::abs(width))
                     return 0.f;
                 const float v = d / width;
                 const float z = fract((v + .18f * v * (1 - v)) * count);
                 const float mesh = unit(1.f - std::abs(z - .5f) * 5.3f) * unit(std::abs(width) * factor - .3f);
-                return std::min(1.f, v * (1.f - v) * 12.f) * (.15f + .35f * sq(1 - v) + .44f * mesh) +
-                       .5f * bell((v - .94f) * 23);
+                return std::min(1.f, v * (1.f - v) * 12.f) * (.055f + .23f * sq(1 - v) + .48f * mesh) +
+                       .72f * bell((v - .965f) * 43);
             };
             const float veil = silk <= 0 ? 0.f
                                          : silk * (fabric(fold, strands, invMesh) +
                                                    .78f * fabric(fringe, strands * .72f, invMesh / .72f));
             const float fade = unit((1 - rho) * 10) * unit((rho - .14f) * 7);
-            const float intensity = fade * (.12f + .88f * active) * (.57f + .65f * heat);
+            const float intensity = fade * (.17f + .83f * active) * (.57f + .65f * heat);
             const float colour = intensity * (1.6f * core + halo + veil);
             const float white = intensity * (.85f * core + .16f * glow * bell(dist / .006f) + .08f * veil);
             const auto c = hues[i], cc = hues[j];
@@ -172,7 +156,7 @@ float fabric(float d,float w,float n,float pix){
     float v=d/w;
     float z=fract((v+.18*v*(1.0-v))*n);
     float mesh=unit1(1.0-abs(z-.5)*5.3)*unit1(abs(w)/(pix*n)-.3);
-    return min(1.0,v*(1.0-v)*12.0)*(.15+.35*(1.0-v)*(1.0-v)+.44*mesh)+.5*bell((v-.94)*23.0);
+    return min(1.0,v*(1.0-v)*12.0)*(.055+.23*(1.0-v)*(1.0-v)+.48*mesh)+.72*bell((v-.965)*43.0);
 }
 void main(){
     vec2 pos=(pixelPos + screenBounds.xy - region.xy)/region.zw*2.0-1.0;
@@ -185,11 +169,11 @@ void main(){
     float d=rho-ray.x;
     float dist=abs(d)*tint.a;
     float pix=max(2.0/region.z,.0023);
-    float n=clamp(region.z*.038,4.0,24.0);
+    float n=clamp(region.z*.022,3.0,14.0);
     float core=unit1(1.24-dist/pix);
-    float halo=glow*(1.14*bell(dist/.010)+.46*bell(dist/.046)+.17*bell(d/.165));
+    float halo=glow*(1.08*bell(dist*110.0)+.39*bell(dist*27.0)+.10*bell(d*7.0));
     float veil=silk*(fabric(d,ray.y,n,pix)+.78*fabric(d,ray.z,n*.72,pix));
-    float intensity=unit1((1.0-rho)*10.0)*unit1((rho-.14)*7.0)*(.12+.88*activeLevel)*(.57+.65*ray.w);
+    float intensity=unit1((1.0-rho)*10.0)*unit1((rho-.14)*7.0)*(.17+.83*activeLevel)*(.57+.65*ray.w);
     float colour=intensity*(1.6*core+halo+veil);
     float white=intensity*(.85*core+.16*glow*bell(dist/.006)+.08*veil);
     gl_FragColor=clamp(vec4(hue*colour+white,colour+white),0.0,1.0)*pixelAlpha*fadeAlpha;
@@ -211,7 +195,7 @@ bool Renderer::gpu(Graphics& g, Component& owner, Box plot, float glow, float si
     auto* ctx = OpenGLContext::getCurrentContext();
     if (!ctx || !ctx->getTargetComponent())
         return false;
-    constexpr auto key = "SPECTRA.Orbit.2";
+    constexpr auto key = "SPECTRA.Orbit.3";
     auto* handle = static_cast<Texture*>(ctx->getAssociatedObject(key));
     if (!handle) {
         handle = new Texture();
@@ -267,10 +251,10 @@ bool Renderer::gpu(Graphics& g, Component& owner, Box plot, float glow, float si
     return handle->valid;
 }
 void Renderer::dust(Graphics& g, Box b, const Settings& s, bool coarse) {
-    if (motion.drive < .01f || s.sparks <= 0 || b.getWidth() < 100)
+    if (s.reducedMotion || motion.drive < .01f || s.sparks <= 0 || b.getWidth() < 140)
         return;
     const float r = b.getWidth() * .5f;
-    const int count = std::min(coarse ? 240 : 950, int(r * 2.45f));
+    const int count = std::min(coarse ? 72 : 340, int(r * .94f));
     const double time = motion.travel;
     std::array<Path, 20> batches;
     for (int i = 0; i < count; ++i) {
@@ -313,7 +297,7 @@ void Renderer::signature(Graphics& g, Box box) {
         return;
     const auto ctr = box.getCentre();
     const bool name = d >= 310;
-    const float scale = d * .0053f;
+    const float scale = d * .0044f;
     const float y = ctr.y - (name ? scale * 3.1f : 0.f);
     Path mark;
     const float lengths[]{.47f, .82f, 1.f, .70f, .37f};
@@ -348,7 +332,7 @@ void Renderer::draw(Graphics& g, Component& owner, Box area, const Frame& frame,
         g.setColour(Colours::black.withAlpha(opacity));
         g.fillRect(area);
     } else
-        background(g, area, stage, opacity);
+        background(g, area, s.colour, opacity);
     const auto d = std::min(area.getWidth(), area.getHeight());
     const auto box = area.withSizeKeepingCentre(d, d);
     const float luminous = std::sqrt(unit(glow)) * 1.22f;
@@ -356,7 +340,8 @@ void Renderer::draw(Graphics& g, Component& owner, Box area, const Frame& frame,
     shader = gpu(g, owner, box, luminous, silk, coarse, opacity);
     if (!shader)
         cpu(g, box, luminous, silk, coarse, opacity);
-    dust(g, box, s, coarse);
+    if (stage || d > 210)
+        dust(g, box, s, coarse);
     if (s.signature)
         signature(g, box);
 }

@@ -17,25 +17,41 @@ void addFlag(PopupMenu& m, String name, bool current, std::function<void()> acti
 }
 } // namespace
 void Face::drawButtonBackground(Graphics& g, Button& b, const Colour&, bool hot, bool down) {
-    auto r = b.getLocalBounds().toFloat().reduced(.8f);
-    const bool on = b.getToggleState() || hot || down;
-    const float opacity = down ? .24f : on ? .13f : .045f;
-    auto frame = hudFrame(r, 6.f);
-    g.setColour(p.panel.withAlpha(.88f));
-    g.fillPath(frame);
-    g.setGradientFill(ColourGradient(p.cyan.withAlpha(opacity), r.getTopLeft(),
-                                     p.violet.withAlpha(opacity * .22f), r.getBottomRight(), false));
-    g.fillPath(frame);
-    g.setColour((on ? p.cyan : p.border).interpolatedWith(p.ice, on ? .24f : .08f));
-    g.strokePath(frame, PathStrokeType(on ? 1.15f : .8f));
-    g.setColour(p.cyan.withAlpha(on ? .95f : .36f));
-    g.fillRect(r.getX() + 5, r.getBottom() - 2, std::max(0.f, std::min(r.getWidth() - 10, on ? 25.f : 8.f)), 1.2f);
+    const auto r = b.getLocalBounds().toFloat().reduced(1.f);
+    const bool focus = b.hasKeyboardFocus(false);
+    const bool primary = b.getComponentID() == "orbit";
+    const bool on = b.getToggleState() || primary;
+    const auto accent = b.getToggleState() ? p.amber : p.cyan;
+    g.setColour(p.panel.interpolatedWith(accent, down ? .27f : hot ? .15f : on ? .10f : .012f));
+    g.fillRoundedRectangle(r, 5.f);
+    g.setColour(focus ? p.ink : (on || hot) ? accent.withAlpha(.69f) : p.border);
+    g.drawRoundedRectangle(r, 5.f, focus ? 1.7f : 1.f);
 }
 void Face::drawButtonText(Graphics& g, TextButton& b, bool, bool) {
-    textLine(g, b.getButtonText(), b.getLocalBounds().toFloat().reduced(5, 0), 13,
-             b.getToggleState() ? p.cyan : p.ink, true, Justification::centred);
+    auto r = b.getLocalBounds().toFloat().reduced(6.f, 0.f);
+    const auto id = b.getComponentID();
+    const auto tint = b.getToggleState() ? p.amber : id == "orbit" ? p.cyan : p.ink;
+    g.setColour(tint);
+    const auto y = r.getCentreY();
+    if (id == "orbit") {
+        auto icon = r.removeFromLeft(18.f);
+        g.drawEllipse(icon.getCentreX() - 5.f, y - 5.f, 10.f, 10.f, 1.5f);
+        g.fillEllipse(icon.getCentreX() + 1.f, y - 5.5f, 3.5f, 3.5f);
+    } else if (id == "settings" && b.getWidth() > 82) {
+        auto x = r.removeFromLeft(19.f).getCentreX();
+        for (int i = -1; i <= 1; ++i) {
+            g.drawLine(x - 5, y + i * 4, x + 5, y + i * 4, 1.f);
+            g.fillEllipse(x + (i == 0 ? 2.f : -2.f) - 1.65f, y + i * 4 - 1.65f, 3.3f, 3.3f);
+        }
+    } else if (id == "source" || (id == "layout" && b.getButtonText() != "Back")) {
+        const float x = r.removeFromRight(14.f).getCentreX();
+        g.setColour(p.dim);
+        g.drawLine(x - 3.f, y - 1.5f, x, y + 1.5f, 1.3f);
+        g.drawLine(x, y + 1.5f, x + 3.f, y - 1.5f, 1.3f);
+    }
+    textLine(g, b.getButtonText(), r, 14.f, tint, true, Justification::centred);
 }
-Font Face::getPopupMenuFont() { return hudFont(15.f); }
+Font Face::getPopupMenuFont() { return hudFont(16.f); }
 Panel::Panel(Workspace w, Controls c) : ws(std::move(w)), control(std::move(c)) {
     setLookAndFeel(&face);
     setWantsKeyboardFocus(true);
@@ -85,8 +101,21 @@ Panel::Panel(Workspace w, Controls c) : ws(std::move(w)), control(std::move(c)) 
             showMenu(std::move(m), nullptr);
         };
     }
-    for (auto* b : {&sourceButton, &layoutButton, &holdButton, &settingsButton, &referenceButton})
+    for (auto* b : {&sourceButton, &referenceButton, &holdButton, &orbitButton, &layoutButton, &settingsButton}) {
         addAndMakeVisible(b);
+        b->setWantsKeyboardFocus(true);
+        b->setMouseClickGrabsKeyboardFocus(false);
+    }
+    sourceButton.setComponentID("source");
+    layoutButton.setComponentID("layout");
+    settingsButton.setComponentID("settings");
+    settingsButton.setTitle("Settings");
+    settingsButton.setDescription("Open settings with comma");
+    orbitButton.setComponentID("orbit");
+    orbitButton.setButtonText("Orbit");
+    orbitButton.setTitle("Full-window Orbit");
+    orbitButton.setDescription("Press O for Orbit and Escape to return");
+    orbitButton.onClick = [this] { setOrbitStage(true); };
     sourceButton.setTitle("Audio source");
     sourceButton.onClick = [this] {
         PopupMenu m;
@@ -98,7 +127,20 @@ Panel::Panel(Workspace w, Controls c) : ws(std::move(w)), control(std::move(c)) 
     layoutButton.onClick = [this] {
         if (focused >= 0)
             focusModule(-1);
-        else
+        else if (compactView) {
+            PopupMenu menu;
+            menu.addSubMenu("Layout", layoutMenu());
+            menu.addSectionHeader("Compact view");
+            for (auto id : ws.order)
+                if (ws.visible[id])
+                    menu.addItem(id == Field && ws.orbitView ? "Orbit" : moduleNames[id], true,
+                                 compactTile == id, [this, id] {
+                                     compactTile = id;
+                                     resized();
+                                     repaint();
+                                 });
+            showMenu(std::move(menu), &layoutButton);
+        } else
             showMenu(layoutMenu(), &layoutButton);
     };
     referenceButton.setTitle("Spectrum reference");
@@ -126,6 +168,7 @@ void Panel::apply(Workspace w) {
 }
 void Panel::commit() {
     face.p = activePalette(ws);
+    tiles[Field]->setTitle(ws.orbitView ? "Orbit and correlation" : "Stereo field and correlation");
     face.setColour(PopupMenu::backgroundColourId, face.p.panel);
     face.setColour(PopupMenu::textColourId, face.p.ink);
     face.setColour(PopupMenu::highlightedBackgroundColourId, face.p.grid);
@@ -364,15 +407,14 @@ void Panel::timerCallback() {
             tiles[Field]->repaint();
         return;
     }
-    const int top = phoneView ? getHeight() / 13 : getHeight() < 170 ? 34 : 46;
-    const int foot = phoneView ? 0 : getHeight() < 160 ? 15 : 22;
+    const int top = headerHeight(), foot = footerHeight();
     if (dirty && onlyPreview && wasReduced == degraded) {
         for (auto id : {Scope, Field, Loudness, VU})
             if (tiles[id]->isVisible())
                 tiles[id]->repaint();
     } else if (dirty)
         repaint(0, top, getWidth(), std::max(0, getHeight() - top - foot));
-    if (!phoneView && wasLive != live)
+    if (wasLive != live || (phoneView && (oldRate != frame.rate || oldChannels != frame.channels)))
         repaint(0, 0, getWidth(), top);
     if (!phoneView && (tickRate || expired || elapsedSeconds != uint64_t(frame.position / frame.rate) ||
                        oldFFT != frame.fft || oldRate != frame.rate || oldDrops != frame.dropped ||
@@ -381,7 +423,7 @@ void Panel::timerCallback() {
 }
 void Panel::resized() {
     if (stage) {
-        for (auto* b : {&settingsButton, &holdButton, &layoutButton, &sourceButton, &referenceButton})
+        for (auto* b : {&settingsButton, &holdButton, &layoutButton, &sourceButton, &referenceButton, &orbitButton})
             b->setVisible(false);
         for (auto& t : tiles)
             t->setVisible(t->id == Field);
@@ -389,9 +431,9 @@ void Panel::resized() {
         return;
     }
     if (phoneView) {
-        for (auto* b : {&settingsButton, &holdButton, &layoutButton, &sourceButton, &referenceButton})
+        for (auto* b : {&settingsButton, &holdButton, &layoutButton, &sourceButton, &referenceButton, &orbitButton})
             b->setVisible(false);
-        constexpr std::array<int, 5> modules{Scope, SpectrumView, Field, Loudness, Waterfall};
+        constexpr std::array<int, 5> modules{Field, SpectrumView, Scope, Loudness, Waterfall};
         for (auto& t : tiles)
             t->setVisible(std::find(modules.begin(), modules.end(), t->id) != modules.end());
         const auto boxes = portrait::instruments(getWidth(), getHeight());
@@ -403,38 +445,87 @@ void Panel::resized() {
     }
     if (focused >= 0 && !ws.visible[focused])
         focused = -1;
-    layoutButton.setButtonText(focused >= 0 ? "Back" : layoutNames[ws.layout]);
-    const int W = getWidth(), H = getHeight(), header = H < 170 ? 34 : 46, foot = H < 160 ? 15 : 22;
-    int right = W - 10;
-    for (auto* b : {&settingsButton, &holdButton, &layoutButton, &sourceButton, &referenceButton}) {
-        int width = b == &sourceButton     ? std::clamp(W / 7, 70, 175)
-                    : b == &settingsButton ? 68
-                    : b == &layoutButton   ? 64
-                                           : 48;
-        if (b == &referenceButton)
-            width = W >= 840 && ws.visible[SpectrumView] && (focused < 0 || focused == SpectrumView) ? 84 : 0;
-        if (W < 490 && b == &sourceButton)
-            width = 0;
-        if (W < 355 && b == &layoutButton)
-            width = 0;
-        b->setVisible(width > 0);
-        right -= width;
-        b->setBounds(right, (header - 25) / 2, width, 25);
-        if (width)
-            right -= 5;
-    }
-    Rectangle<int> area(8, header, W - 16, std::max(0, H - header - foot));
-    if (focused >= 0) {
-        for (auto& t : tiles)
-            t->setVisible(t->id == focused);
-        tiles[focused]->setBounds(area);
-        return;
-    }
+    const int W = getWidth(), H = getHeight(), header = headerHeight(), foot = footerHeight();
+    Rectangle<int> area(8, header, std::max(0, W - 16), std::max(0, H - header - foot));
     std::vector<int> ids;
     for (int id : ws.order) {
+        tiles[id]->verticalResize = ws.layout == 2;
+        tiles[id]->anchored = false;
         tiles[id]->setVisible(ws.visible[id]);
         if (ws.visible[id])
             ids.push_back(id);
+    }
+    if (ids.empty())
+        return;
+    const int count = int(ids.size());
+    const int columns = ws.layout == 2 ? 1 : ws.layout == 0 ? (count + 1) / 2 : count;
+    const int rows = ws.layout == 2 ? count : ws.layout == 0 && count > 2 ? 2 : 1;
+    compactView = focused < 0 && count > 1 &&
+                  (area.getWidth() < columns * 76 + (columns - 1) * ws.gap ||
+                   area.getHeight() < rows * 63 + (rows - 1) * ws.gap);
+    if (!ws.visible[compactTile])
+        compactTile = ids.front();
+    const int single = focused >= 0 ? focused : compactView ? compactTile : -1;
+    layoutButton.setButtonText(focused >= 0 ? "Back" : compactView ? "View" :
+                               ws.layout == 0 && !ws.spotlight ? "Grid" : layoutNames[ws.layout]);
+    int right = W - 8;
+    auto place = [&](TextButton& button, int width) {
+        button.setVisible(width > 0);
+        if (width <= 0)
+            return;
+        const int height = header < 40 ? 26 : 30;
+        right -= width;
+        button.setBounds(right, (header - height) / 2, width, height);
+        right -= 5;
+    };
+    place(settingsButton, W < 370 ? 66 : 92);
+    place(layoutButton, W < 370 ? 62 : 81);
+    place(holdButton, 52);
+    place(orbitButton, W >= 480 ? 72 : 0);
+    place(referenceButton, W >= 870 && ws.visible[SpectrumView] && (single < 0 || single == SpectrumView) ? 94 : 0);
+    place(sourceButton, W >= 660 ? std::clamp(W / 7, 115, 181) : 0);
+    studioView = false;
+    if (single >= 0) {
+        for (auto& t : tiles)
+            t->setVisible(t->id == single);
+        tiles[single]->setBounds(area);
+        return;
+    }
+    // Reserve the full centre for the field. Retain the original two-row grid
+    // for older presets, smaller editors and reduced instrument sets.
+    if (ws.layout == 0 && ws.spotlight && ws.visible[Field] && count == ModuleCount &&
+        W >= 940 && H >= 420) {
+        studioView = true;
+        std::vector<int> sides;
+        for (int slot : {0, 1, 4, 3, 5, 6, 7, 2})
+            if (ws.order[slot] != Field)
+                sides.push_back(ws.order[slot]);
+        const int side = (area.getWidth() - 2 * ws.gap - std::min(area.getHeight(), W * 39 / 100)) / 2;
+        auto left = area.removeFromLeft(side);
+        auto rightLane = area.removeFromRight(side);
+        tiles[Field]->setBounds(area.reduced(ws.gap, 0));
+        tiles[Field]->anchored = true;
+        auto stack = [&](Rectangle<int> lane, int index, bool split) {
+            const int a = sides[index], b = sides[index + 1], c = sides[index + 2];
+            const float total = ws.weight[a] + ws.weight[b] + ws.weight[c];
+            const int extra = lane.getHeight() - 2 * ws.gap - 3 * 90;
+            for (int id : {a, b}) {
+                tiles[id]->verticalResize = true;
+                tiles[id]->setBounds(lane.removeFromTop(90 + roundToInt(extra * ws.weight[id] / total)));
+                lane.removeFromTop(ws.gap);
+            }
+            if (split) {
+                const int d = sides[index + 3];
+                float share = std::clamp(ws.weight[c] / (ws.weight[c] + ws.weight[d]), .32f, .68f);
+                tiles[c]->setBounds(lane.removeFromLeft(roundToInt((lane.getWidth() - ws.gap) * share)));
+                lane.removeFromLeft(ws.gap);
+                tiles[d]->setBounds(lane);
+            } else
+                tiles[c]->setBounds(lane);
+        };
+        stack(left, 0, false);
+        stack(rightLane, 3, true);
+        return;
     }
     auto row = [&](Rectangle<int> r, size_t a, size_t end, bool vertical) {
         float sum = 0;
@@ -474,12 +565,12 @@ void Panel::paint(Graphics& g) {
     auto p = face.p;
     auto b = getLocalBounds().toFloat();
     chassis.draw(g, getLocalBounds(), ws, p, -1);
-    const int header = phoneView ? getHeight() / 13 : getHeight() < 170 ? 34 : 46;
-    const int bottom = getHeight() - (getHeight() < 160 ? 15 : 22);
+    const int header = headerHeight();
+    const int bottom = getHeight() - footerHeight();
     const auto clip = g.getClipBounds();
     if (clip.getY() >= header && (phoneView || clip.getBottom() <= bottom))
         return;
-    const float h = header * .49f, x = 15, y = (header - h) / 2;
+    const float h = std::min(24.f, header * .49f), x = getWidth() < 260 ? 10.f : 15.f, y = (header - h) / 2;
     Path mark;
     const float ratios[] = {.47f, .82f, 1.f, .70f, .37f};
     for (int i = 0; i < 5; ++i) {
@@ -493,59 +584,37 @@ void Panel::paint(Graphics& g) {
     g.setGradientFill(logo);
     g.strokePath(mark, PathStrokeType(2.65f, PathStrokeType::curved, PathStrokeType::rounded));
 
-    // A segmented structural rail, not a new animated effect.
-    const float railY = float(header) - 1.5f;
-    g.setColour(p.border.withAlpha(.86f));
-    g.fillRect(10.f, railY, std::max(0.f, b.getWidth() - 20.f), .7f);
-    g.setGradientFill(ColourGradient(p.cyan.withAlpha(.94f), 10.f, railY,
-                                     p.violet.withAlpha(.45f), 158.f, railY, false));
-    g.fillRect(10.f, railY - 1.f, std::min(148.f, std::max(0.f, b.getWidth() - 20.f)), 1.8f);
-    if (getWidth() > 230)
-        for (int i = 0; i < 5; ++i) {
-            g.setColour(p.ice.withAlpha(i < 2 ? .46f : .18f));
-            g.drawLine(167.f + 6.f * i, railY, 170.f + 6.f * i, railY - 3.f, .85f);
-        }
-
-    if (phoneView || getWidth() >= 290) {
-        g.setColour(p.ink);
-        g.setFont(hudFont(header < 40 ? 19.f : 23.f, true).withExtraKerningFactor(.085f));
-        const float titleH = header < 40 ? float(header) : float(header) * .67f;
-        g.drawFittedText("SPECTRA", Rectangle<int>(47, header < 40 ? 0 : 2, 121, int(titleH)),
-                         Justification::centredLeft, 1, .83f);
-        if (header >= 40)
-            caption(g, "AUDIO // TELEMETRY", {47.f, titleH - 2.f, 123.f, float(header) - titleH - 1.f},
-                    p.dim.withAlpha(.82f), 8.2f);
-    }
-    if (phoneView) {
-        if (getWidth() > 300) {
-            auto mode = Box(b.getWidth() - 129.f, 0.f, 107.f, float(header));
-            textLine(g, "PORTRAIT / 9:16", mode, 10.f, p.dim, false, Justification::centredRight, true);
-        }
-        return;
-    }
-    // Reserve the exact space available before the first visible control.
     int buttonStart = getWidth();
-    for (auto* button : {&settingsButton, &holdButton, &layoutButton, &sourceButton, &referenceButton})
+    for (auto* button : {&settingsButton, &holdButton, &layoutButton, &sourceButton, &referenceButton, &orbitButton})
         if (button->isVisible())
             buttonStart = std::min(buttonStart, button->getX());
-    if (buttonStart > 304) {
-        auto status = Box(179.f, 7.f, std::min(145.f, float(buttonStart - 190)), float(header) - 14.f);
-        const auto state = held ? p.amber : live ? p.cyan : p.dim;
-        auto frame = hudFrame(status, 5.f);
-        g.setColour(p.panel.withAlpha(.68f));
-        g.fillPath(frame);
-        g.setColour(state.withAlpha(.35f));
-        g.strokePath(frame, PathStrokeType(.8f));
-        g.setColour(state);
-        g.fillRect(status.getX() + 6.f, status.getCentreY() - 2.3f, 4.6f, 4.6f);
-        caption(g, held ? "Display held" : live ? "Live input" : "Awaiting audio",
-                status.withTrimmedLeft(17.f).withTrimmedRight(5.f), state.interpolatedWith(p.ink, .32f), 10.f);
+    if (phoneView || buttonStart > 152) {
+        g.setColour(p.ink);
+        g.setFont(hudFont(header < 40 ? 18.f : 22.f, true).withExtraKerningFactor(.09f));
+        g.drawText("SPECTRA", 46, 0, 108, header, Justification::centredLeft, false);
     }
-    float fy = b.getHeight() - (getHeight() < 160 ? 15 : 22);
+    if (phoneView) {
+        if (getWidth() >= 275)
+            textLine(g, String(frame.rate / 1000, frame.rate == 44100 ? 1 : 0) + " kHz  " +
+                     (frame.channels == 1 ? "MONO" : "STEREO"),
+                     {153.f, 0.f, b.getWidth() - 173.f, float(header)}, 11.5f, p.dim, false,
+                     Justification::centredRight, true);
+        return;
+    }
+    if (buttonStart > 285) {
+        const auto state = held ? p.amber : live ? p.cyan : p.dim;
+        g.setColour(state);
+        g.fillEllipse(164.f, header * .5f - 3, 6, 6);
+        caption(g, held ? "Held" : live ? "Live" : "Waiting for input",
+                {178.f, 0.f, 105.f, float(header)}, state.interpolatedWith(p.ink, .32f), 11.f);
+    }
+    float fy = b.getHeight() - footerHeight();
     auto time = String(int(frame.position / frame.rate) / 60).paddedLeft('0', 2) + ":" +
                 String(int(frame.position / frame.rate) % 60).paddedLeft('0', 2);
     String info = String(frame.rate / 1000, frame.rate == 44100 ? 1 : 0) + " kHz    /    " +
                   (frame.channels == 1 ? "MONO" : "STEREO") + "    /    " + String(frame.fft) + " FFT";
+    if (getWidth() < 420)
+        info = String(frame.rate / 1000, 1) + " kHz   " + String(frame.fft) + " FFT";
     if (frame.dropped)
         info += "    /    " + String(static_cast<int64>(frame.dropped)) + " samples missed";
     g.setColour(p.border.withAlpha(.85f));
@@ -555,7 +624,9 @@ void Panel::paint(Graphics& g) {
     textLine(g, toastUntil > lastTick ? toast : info, {18, fy, b.getWidth() * .63f, b.getHeight() - fy}, 10,
              p.dim, false, Justification::centredLeft, true);
     String status = String(themeNames[ws.theme]) + "    /    " + time;
-    if (degraded)
+    if (getWidth() < 420)
+        status = time;
+    else if (degraded)
         status = "Reduced FX    /    " + String(displayBudget.rate()) + " Hz cap    /    " + time;
     if (getWidth() > 680)
         status = String(visualRate) + " Hz live   /   " + String(ws.fps) + " fps max   /   " + status;
@@ -567,11 +638,11 @@ void Panel::mouseDown(const MouseEvent& e) {
         openSettings();
         return;
     }
-    if (e.y < (phoneView ? getHeight() / 13 : 46) && control.move)
+    if (e.y < headerHeight() && control.move)
         control.move(e, true);
 }
 void Panel::mouseDrag(const MouseEvent& e) {
-    if (e.getMouseDownY() < (phoneView ? getHeight() / 13 : 46) && control.move)
+    if (e.getMouseDownY() < headerHeight() && control.move)
         control.move(e, false);
 }
 bool Panel::keyPressed(const KeyPress& k) {
@@ -609,18 +680,23 @@ bool Panel::keyPressed(const KeyPress& k) {
         return true;
     }
     if (!phoneView && !k.getModifiers().isAnyModifierKeyDown()) {
-        if (focused >= 0) {
-            if (k.getKeyCode() == KeyPress::escapeKey) {
+        if (focused >= 0 || compactView) {
+            if (focused >= 0 && k.getKeyCode() == KeyPress::escapeKey) {
                 focusModule(-1);
                 return true;
             }
             if (k.getKeyCode() == KeyPress::leftKey || k.getKeyCode() == KeyPress::rightKey) {
-                int index = int(std::find(ws.order.begin(), ws.order.end(), focused) - ws.order.begin());
+                int index = int(std::find(ws.order.begin(), ws.order.end(), compactView ? compactTile : focused) - ws.order.begin());
                 const int step = k.getKeyCode() == KeyPress::rightKey ? 1 : -1;
                 do {
                     index = (index + step + ModuleCount) % ModuleCount;
                 } while (!ws.visible[ws.order[index]]);
-                focusModule(ws.order[index]);
+                if (compactView) {
+                    compactTile = ws.order[index];
+                    resized();
+                    repaint();
+                } else
+                    focusModule(ws.order[index]);
                 return true;
             }
         }
@@ -651,10 +727,10 @@ void Panel::tileDrag(int id, const MouseEvent& e, int phase) {
             control.move(e, phase == 0);
         return;
     }
-    if (phoneView || focused >= 0)
+    if (phoneView || focused >= 0 || compactView || tiles[id]->anchored)
         return;
     auto& tile = *tiles[id];
-    bool vertical = ws.layout == 2;
+    bool vertical = tile.verticalResize;
     if (phase == 0) {
         dragResize = vertical ? e.y >= tile.getHeight() - 7 : e.x >= tile.getWidth() - 7;
         dragId = (dragResize || e.y < 34) ? id : -1;
@@ -668,7 +744,7 @@ void Panel::tileDrag(int id, const MouseEvent& e, int phase) {
             if (other->id != id && other->isVisible()) {
                 auto r = other->getBounds();
                 int distance = vertical ? r.getY() - b.getBottom() : r.getX() - b.getRight();
-                if (distance >= 0 && distance < nearest && (vertical || b.getY() == r.getY())) {
+                if (distance >= 0 && distance < nearest && (vertical ? b.getX() == r.getX() : b.getY() == r.getY())) {
                     nearest = distance;
                     neighbour = other->id;
                 }
@@ -694,14 +770,16 @@ void Panel::tileDrag(int id, const MouseEvent& e, int phase) {
             hoverId = -1;
             auto pt = getLocalPoint(&tile, e.getPosition());
             for (auto& other : tiles)
-                if (other->isVisible() && other->getBounds().contains(pt))
+                if (other->isVisible() && !other->anchored && other->getBounds().contains(pt))
                     hoverId = other->id;
         }
     } else {
         if (dragging && !dragResize && hoverId >= 0 && hoverId != id) {
             auto a = std::find(ws.order.begin(), ws.order.end(), id),
                  b = std::find(ws.order.begin(), ws.order.end(), hoverId);
-            if (a < b)
+            if (studioView)
+                std::iter_swap(a, b);
+            else if (a < b)
                 std::rotate(a, a + 1, b + 1);
             else
                 std::rotate(b, a, a + 1);
@@ -720,10 +798,13 @@ void Panel::showMenu(PopupMenu m, Component* anchor) {
     m.showMenuAsync(opts);
 }
 PopupMenu Panel::layoutMenu() {
-    auto menu = choice<int>({{0, "Studio grid"}, {1, "Horizontal strip"}, {2, "Vertical column"}}, ws.layout,
+    auto menu = choice<int>({{3, "Orbit studio"}, {0, "Studio grid"}, {1, "Horizontal strip"}, {2, "Vertical column"}},
+                            ws.layout == 0 && ws.spotlight ? 3 : ws.layout,
                             [this](int v) {
                                 focused = -1;
-                                ws.layout = v;
+                                ws.layout = v == 3 ? 0 : v;
+                                if (ws.layout == 0)
+                                    ws.spotlight = v == 3;
                                 commit();
                             });
     if (control.togglePhoneView) {
@@ -736,7 +817,7 @@ PopupMenu Panel::moduleMenu() {
     PopupMenu m;
     for (int i = 0; i < ModuleCount; ++i) {
         bool sole = ws.visible[i] && std::count(ws.visible.begin(), ws.visible.end(), true) == 1;
-        m.addItem(moduleNames[i], !sole, ws.visible[i], [this, i] {
+        m.addItem(i == Field && ws.orbitView ? "Orbit and correlation" : moduleNames[i], !sole, ws.visible[i], [this, i] {
             ws.visible[i] = !ws.visible[i];
             commit();
         });
@@ -770,7 +851,7 @@ PopupMenu Panel::appearanceMenu() {
                                  commit();
                              });
     };
-    m.addSubMenu("Sky and glass", fx(&Workspace::finish));
+    m.addSubMenu("Surface lighting", fx(&Workspace::finish));
     m.addSubMenu("Trace highlights", fx(&Workspace::filament));
     m.addSubMenu("Trace bloom", fx(&Workspace::glow));
     m.addSubMenu("Bass illumination", fx(&Workspace::bassLight));
@@ -812,6 +893,14 @@ PopupMenu Panel::orbitMenu() {
     m.addSubMenu("Wobble depth", slider(&orbit::Settings::depth));
     m.addSubMenu("Bass pulse", slider(&orbit::Settings::bass));
     m.addSubMenu("Treble ripples", slider(&orbit::Settings::detail));
+    addFlag(m, "Stereo ribbons", ws.ring.stereoRibbons, [this] {
+        ws.ring.stereoRibbons = !ws.ring.stereoRibbons;
+        commit();
+    });
+    addFlag(m, "Reduce Orbit motion", ws.ring.reducedMotion, [this] {
+        ws.ring.reducedMotion = !ws.ring.reducedMotion;
+        commit();
+    });
     m.addSubMenu("Ribbon texture",
                  choice<float>({{0, "Off"}, {.4f, "Subtle"}, {1, "Full"}}, ws.ring.silk, [this](float v) {
                      ws.ring.silk = v;
@@ -1062,7 +1151,12 @@ void Panel::openSettings() {
         }
         m.addSeparator();
     }
+    m.addSubMenu("Layout", layoutMenu());
     m.addSubMenu("Appearance", appearanceMenu());
+    addFlag(m, "High contrast", ws.highContrast, [this] {
+        ws.highContrast = !ws.highContrast;
+        commit();
+    });
     m.addSubMenu("Modules", moduleMenu());
     m.addSubMenu("Analysis", analysisMenu());
     if (control.sources) {
@@ -1108,7 +1202,7 @@ void Panel::openSettings() {
         clearHistory();
         notify("Measurements reset");
     });
-    showMenu(m, &settingsButton);
+    showMenu(std::move(m), &settingsButton);
 }
 void Panel::exportHistory() {
     if (!history.count)

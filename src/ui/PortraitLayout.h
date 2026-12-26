@@ -18,10 +18,10 @@ inline constexpr int fit(int width, int height) {
 // view into a tall window. Keep key content clear of typical web overlays.
 inline std::array<Slot, 5> instruments(int width, int height) {
     const int inset = std::max(6, width / 22), gap = std::max(4, width / 48);
-    const int top = height / 13, bottom = height / 7;
+    const int top = height / 13, bottom = height / 10;
     const int w = std::max(0, width - 2 * inset);
     const int use = std::max(0, height - top - bottom - gap * 3);
-    const int hero = use * 29 / 100, spectrum = use * 21 / 100, pair = use * 24 / 100;
+    const int hero = use * 44 / 100, spectrum = use * 20 / 100, pair = use * 21 / 100;
     const int left = std::max(0, (w - gap) / 2), right = std::max(0, w - left - gap);
     const int pairY = top + hero + spectrum + 2 * gap;
     return {{{inset, top, w, hero},

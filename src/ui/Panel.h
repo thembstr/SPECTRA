@@ -49,12 +49,15 @@ class Panel : public juce::Component {
     Frame frame;
     VisualHistory history;
     std::array<std::unique_ptr<Instrument>, ModuleCount> tiles;
-    juce::TextButton sourceButton, layoutButton, holdButton, settingsButton, referenceButton;
+    juce::TextButton sourceButton, layoutButton, holdButton, settingsButton, referenceButton, orbitButton;
     juce::OpenGLContext gl;
     bool phoneView = false, stage = false;
     bool gpuUnavailable = false, glAttached = false, held = false, live = false, degraded = false,
          dragResize = false, dragging = false;
-    int focused = -1;
+    int focused = -1, compactTile = Field;
+    bool compactView = false, studioView = false;
+    int headerHeight() const { return phoneView ? getHeight() / 13 : getHeight() < 225 ? 34 : 46; }
+    int footerHeight() const { return phoneView ? 0 : getHeight() < 160 ? 15 : 22; }
     void focusModule(int id);
     void stepGain(int id, int direction);
     void toggleReference();

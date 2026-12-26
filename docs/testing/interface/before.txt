@@ -1,0 +1,12 @@
+Studio 1440x620, 12 warmups, 120 changed snapshots
+  thread CPU ms mean 12.871 median 12.728 p95 14.159
+  wall ms mean 12.875 median 12.729 p95 14.160
+Strip 1588x191, 12 warmups, 120 changed snapshots
+  thread CPU ms mean 5.480 median 5.336 p95 5.902
+  wall ms mean 5.486 median 5.343 p95 5.946
+Phone 540x960, 12 warmups, 120 changed snapshots
+  thread CPU ms mean 6.451 median 6.256 p95 6.910
+  wall ms mean 6.503 median 6.269 p95 7.661
+Orbit 1280x720, 12 warmups, 120 changed snapshots
+  thread CPU ms mean 15.434 median 15.133 p95 17.050
+  wall ms mean 15.497 median 15.187 p95 17.094

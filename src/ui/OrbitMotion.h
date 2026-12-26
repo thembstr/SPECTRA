@@ -24,6 +24,7 @@ struct Settings {
     float depth = 1, bass = 1, detail = 1, sensitivity = 0, sparks = .7f, silk = 1;
     int colour = 0;
     bool signature = true, black = false;
+    bool stereoRibbons = true, reducedMotion = false;
     bool operator==(const Settings&) const = default;
 };
 
@@ -108,10 +109,13 @@ struct Motion {
         return b + .5f * x * ((c - a) + x * ((2 * a - 5 * b + 4 * c - d) + x * (3 * (b - c) + d - a)));
     }
     void render(std::array<Ray, sectors>& rays, const Settings& s) const {
-        const float phase = float(std::fmod(travel, double(turn) * 100.));
-        const float body = drive, bass = low * s.bass, shock = hit * s.bass;
-        const float centre = .558f + .055f * body + .068f * bass + .069f * shock;
-        const float ripple = s.detail * (.35f * body + .38f * top + .27f * hit);
+        const float phase = s.reducedMotion ? 0.f : float(std::fmod(travel, double(turn) * 100.));
+        const float body = drive, bass = low * s.bass, strike = s.reducedMotion ? 0.f : hit;
+        const float shock = strike * s.bass;
+        const float depth = s.depth * (s.reducedMotion ? .24f : 1.f);
+        const float centre = s.reducedMotion ? .59f + .028f * body + .017f * bass
+                                            : .558f + .055f * body + .068f * bass + .069f * shock;
+        const float ripple = s.detail * (.35f * body + .38f * top + .27f * strike);
         for (int i = 0; i < sectors; ++i) {
             const float a = turn * i / sectors, axis = a + .22f * pan;
             // Fold the log spectrum smoothly round the seam, then add its
@@ -127,21 +131,30 @@ struct Motion {
                                 (.045f * bass + .028f * body) * m3 + (.017f * body + .027f * stereo) * m5;
             const float detail = .081f * s.detail * (spectrum - .63f * body) + .019f * ripple * fine;
             const float spatial = .062f * stereo * std::cos(2 * a) + .062f * pan * std::cos(a);
-            const float deformation = std::tanh((.79f * broad + detail + spatial) * s.depth * 3.9f);
+            const float deformation = std::tanh((.79f * broad + detail + spatial) * depth * 3.9f);
             // Compress only the outer crest, leaving room for the luminous edge at max sensitivity.
             const float raw = centre + deformation * .213f;
             const float radius = raw < .81f ? raw : .81f + .085f * std::tanh((raw - .81f) / .085f);
             const float twist =
                 std::sin(3 * a + 1.17f * phase + .72f * m2) + .50f * std::sin(5 * a - .92f * phase + diffuse);
-            const float fold = (.092f * body + .085f * bass + .042f * hit) * twist * s.depth;
-            const float fringe =
-                (.071f * body + .048f * ripple) * std::cos(4 * a - phase + 1.35f * m3) * s.depth;
-            const float heat = unit(.3f * body + .47f * spectrum + .29f * diffuse + .37f * hit + .12f * top);
+            // Stereo ribbons. Side energy opens a pair of counter-folding
+            // strands. Channel balance shifts their reach towards that side.
+            // Only the translucent material changes, never the measured field.
+            float fold = (.092f * body + .085f * bass + .042f * strike) * twist;
+            float fringe = (.071f * body + .048f * ripple) * std::cos(4 * a - phase + 1.35f * m3);
+            if (s.stereoRibbons) {
+                const float width = unit(stereo * 1.7f);
+                const float bias = pan * std::cos(a);
+                const float opening = (.065f * body + .13f * width + .045f * strike) * (1.f + .44f * bias);
+                fold = opening * (.78f * twist + .34f * m2);
+                fringe = opening * (-.6f * twist + .44f * m3 + .15f * ripple * fine);
+            }
+            const float heat = unit(.3f * body + .47f * spectrum + .29f * diffuse + .37f * strike + .12f * top);
             const float room = .982f - radius;
             auto fit = [room](float x) {
                 return x <= 0 ? .249f * std::tanh(x / .249f) : room * std::tanh(x / room);
             };
-            rays[i] = {radius, fit(fold), fit(fringe), heat};
+            rays[i] = {radius, fit(depth * fold), fit(depth * fringe), heat};
         }
     }
 };

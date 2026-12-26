@@ -6,7 +6,7 @@ static Colour rgb(uint32_t n) {
 }
 Palette palette(int t) {
     const uint32_t c[][10] = {
-        {0x030410, 0x07091a, 0x272842, 0x242747, 0xf3f5ff, 0xaab6cf, 0x17f2ee, 0xb36aff, 0x529eff, 0xffbb73},
+        {0x060912, 0x0d1421, 0x283549, 0x243349, 0xf3f8ff, 0xa8bcd0, 0x17f2ee, 0xb36aff, 0x529eff, 0xffbb73},
         {0x111416, 0x181c1e, 0x3b4347, 0x30383c, 0xf1f4f5, 0xb0babe, 0xe4edee, 0xa3abae, 0xc0cbd0, 0xf4dcad},
         {0x181410, 0x231d18, 0x493b2d, 0x3d332a, 0xf9ecd6, 0xc4af94, 0xf3b46a, 0xcd8c77, 0xf2d5a2, 0xf4c46e},
         {0x030407, 0x080a0e, 0x20242c, 0x181e25, 0xe0e7ed, 0x88929c, 0x9db5cb, 0x9394ab, 0xc4d8eb, 0xc8b69a},
@@ -40,6 +40,15 @@ Palette activePalette(const Workspace& ws) {
         std::swap(p.cyan, p.violet);
     if (ws.accent == 3)
         std::swap(p.cyan, p.amber);
+    if (ws.highContrast) {
+        p.ink = juce::Colours::white;
+        p.dim = rgb(0xe3efff);
+        p.border = rgb(0x71839e);
+        p.grid = rgb(0x42516b);
+        p.cyan = p.cyan.interpolatedWith(p.ink, .26f);
+        p.ice = p.ice.interpolatedWith(p.ink, .32f);
+        p.violet = p.violet.interpolatedWith(p.ink, .38f);
+    }
     return p;
 }
 void Workspace::chooseTheme(int t) {
@@ -80,6 +89,10 @@ std::unique_ptr<juce::XmlElement> Workspace::xml() const {
     SAVE(autoField);
     SAVE(directionRing);
     SAVE(orbitView);
+    SAVE(spotlight);
+    SAVE(highContrast);
+    SAVE(ring.stereoRibbons);
+    SAVE(ring.reducedMotion);
     SAVE(ring.depth);
     SAVE(ring.bass);
     SAVE(ring.detail);
@@ -173,6 +186,12 @@ bool Workspace::load(const juce::XmlElement& x) {
     B(autoField);
     B(directionRing);
     B(orbitView);
+    // Keep the original grid and ribbon behaviour in existing workspaces.
+    n.spotlight = n.ring.stereoRibbons = false;
+    B(spotlight);
+    B(highContrast);
+    B(ring.stereoRibbons);
+    B(ring.reducedMotion);
     F(ring.depth, 0, 2);
     F(ring.bass, 0, 1.5f);
     F(ring.detail, 0, 1.5f);
